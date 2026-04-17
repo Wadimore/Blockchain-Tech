@@ -1,0 +1,26 @@
+# hyperledger
+crypto-config/
+channel-artifacts/
+*.block
+*.tx
+*.pem
+*.key
+
+# database
+data/
+*.couch
+*.db
+*.log
+
+# node
+node_modules/
+
+# env
+.env
+
+# build / package
+*.tar.gz
+
+# misc
+*.bak
+txid
