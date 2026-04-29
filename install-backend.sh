@@ -277,7 +277,8 @@ ENDJSON
 
 # --- 6.2 .env ---
 log "Menulis .env..."
-cat > .env << 'ENDENV'
+JWT_SECRET_VALUE="$(openssl rand -hex 32 2>/dev/null || node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+cat > .env << ENDENV
 # ==============================================
 # Backend DipoVerify — Environment Variables
 # ==============================================
@@ -287,7 +288,7 @@ PORT=3001
 NODE_ENV=development
 
 # JWT
-JWT_SECRET=dipoverify_secret_key_change_in_production
+JWT_SECRET=${JWT_SECRET_VALUE}
 JWT_EXPIRES_IN=24h
 
 # MySQL — Database Website (dipoverify)

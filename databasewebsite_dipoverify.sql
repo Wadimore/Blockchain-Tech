@@ -106,7 +106,7 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`id`, `name`, `email`, `phone`, `photo`, `username`, `password`, `role`, `created_at`) VALUES
-(3, 'Salman Arya Sandytia', 'aryasandytia26@gmail.com', '081228210230', 'photo-3-1776049565591.jpeg', 'Salmanars', '$2a$10$8LvA3mgnkwGubRkki9y4luyqnMwlQAaUkLKjDxUilkSNdfZqlqdnK', 'admin', '2026-03-07 19:22:01'),
+(3, 'Salman Arya Sandytia', 'aryasandytia26@gmail.com', '081228210230', 'photo-3-1776049565591.jpeg', 'admin', '$2a$10$8LvA3mgnkwGubRkki9y4luyqnMwlQAaUkLKjDxUilkSNdfZqlqdnK', 'admin', '2026-03-07 19:22:01'),
 (6, 'Salman Arya Sandytia', NULL, NULL, NULL, 'akademik', '$2a$10$e9.zRXblLnpYHM67lmuQ9OnxCt5ksDCJk9D4iLktVRdhJUiO/hroO', 'akademik', '2026-03-08 08:40:01');
 
 --

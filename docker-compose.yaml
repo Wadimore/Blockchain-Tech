@@ -1,9 +1,26 @@
 version: '2.4'
 
+# =================================================================
+# PRODUCTION — medchain.id
+# Fabric CA + Raft 3 Orderer + CouchDB + Prometheus + Grafana
+# =================================================================
+
 volumes:
-  orderer.medchain.id:
+  orderer1.medchain.id:
+  orderer2.medchain.id:
+  orderer3.medchain.id:
+
   peer0.klinik.medchain.id:
+  peer1.klinik.medchain.id:
+
   peer0.akademik.medchain.id:
+  peer1.akademik.medchain.id:
+
+  peer0.dokter.medchain.id:
+  peer1.dokter.medchain.id:
+
+  prometheus_data:
+  grafana_data:
 
 networks:
   fabric:
@@ -11,8 +28,104 @@ networks:
 
 services:
 
-  orderer.medchain.id:
-    container_name: orderer.medchain.id
+  # =============================================================
+  # FABRIC CA — ORDERER ORG
+  # =============================================================
+  ca.orderer.medchain.id:
+    image: hyperledger/fabric-ca:1.5
+    container_name: ca.orderer.medchain.id
+    environment:
+      - FABRIC_CA_HOME=/etc/hyperledger/fabric-ca-server
+      - FABRIC_CA_SERVER_CA_NAME=ca-orderer
+      - FABRIC_CA_SERVER_TLS_ENABLED=true
+      - FABRIC_CA_SERVER_PORT=7054
+      - FABRIC_CA_SERVER_OPERATIONS_LISTENADDRESS=0.0.0.0:17054
+      - FABRIC_CA_SERVER_CSR_HOSTS=ca.orderer.medchain.id,localhost,127.0.0.1
+    command: sh -c 'fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d'
+    volumes:
+      - ./organizations/fabric-ca/orderer:/etc/hyperledger/fabric-ca-server
+    ports:
+      - 7054:7054
+      - 17054:17054
+    networks:
+      - fabric
+    restart: unless-stopped
+
+  # =============================================================
+  # FABRIC CA — KLINIK
+  # =============================================================
+  ca.klinik.medchain.id:
+    image: hyperledger/fabric-ca:1.5
+    container_name: ca.klinik.medchain.id
+    environment:
+      - FABRIC_CA_HOME=/etc/hyperledger/fabric-ca-server
+      - FABRIC_CA_SERVER_CA_NAME=ca-klinik
+      - FABRIC_CA_SERVER_TLS_ENABLED=true
+      - FABRIC_CA_SERVER_PORT=8054
+      - FABRIC_CA_SERVER_OPERATIONS_LISTENADDRESS=0.0.0.0:18054
+      - FABRIC_CA_SERVER_CSR_HOSTS=ca.klinik.medchain.id,localhost,127.0.0.1
+    command: sh -c 'fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d'
+    volumes:
+      - ./organizations/fabric-ca/klinik:/etc/hyperledger/fabric-ca-server
+    ports:
+      - 8054:8054
+      - 18054:18054
+    networks:
+      - fabric
+    restart: unless-stopped
+
+  # =============================================================
+  # FABRIC CA — AKADEMIK
+  # =============================================================
+  ca.akademik.medchain.id:
+    image: hyperledger/fabric-ca:1.5
+    container_name: ca.akademik.medchain.id
+    environment:
+      - FABRIC_CA_HOME=/etc/hyperledger/fabric-ca-server
+      - FABRIC_CA_SERVER_CA_NAME=ca-akademik
+      - FABRIC_CA_SERVER_TLS_ENABLED=true
+      - FABRIC_CA_SERVER_PORT=9054
+      - FABRIC_CA_SERVER_OPERATIONS_LISTENADDRESS=0.0.0.0:19054
+      - FABRIC_CA_SERVER_CSR_HOSTS=ca.akademik.medchain.id,localhost,127.0.0.1
+    command: sh -c 'fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d'
+    volumes:
+      - ./organizations/fabric-ca/akademik:/etc/hyperledger/fabric-ca-server
+    ports:
+      - 9054:9054
+      - 19054:19054
+    networks:
+      - fabric
+    restart: unless-stopped
+
+  # =============================================================
+  # FABRIC CA — DOKTEr
+  # =============================================================
+
+  ca.dokter.medchain.id:
+    image: hyperledger/fabric-ca:1.5
+    container_name: ca.dokter.medchain.id
+    environment:
+      - FABRIC_CA_HOME=/etc/hyperledger/fabric-ca-server
+      - FABRIC_CA_SERVER_CA_NAME=ca-dokter
+      - FABRIC_CA_SERVER_TLS_ENABLED=true
+      - FABRIC_CA_SERVER_PORT=10054
+      - FABRIC_CA_SERVER_OPERATIONS_LISTENADDRESS=0.0.0.0:20054
+      - FABRIC_CA_SERVER_CSR_HOSTS=ca.dokter.medchain.id,localhost,127.0.0.1
+    command: sh -c 'fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d'
+    volumes:
+      - ./organizations/fabric-ca/dokter:/etc/hyperledger/fabric-ca-server
+    ports:
+      - 10054:10054
+      - 20054:20054
+    networks:
+      - fabric
+    restart: unless-stopped
+
+  # =============================================================
+  # ORDERER 1 — RAFT LEADER CANDIDATE
+  # =============================================================
+  orderer1.medchain.id:
+    container_name: orderer1.medchain.id
     image: hyperledger/fabric-orderer:2.5
     environment:
       - FABRIC_LOGGING_SPEC=INFO
@@ -20,9 +133,9 @@ services:
       - ORDERER_GENERAL_LISTENPORT=7050
       - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
       - ORDERER_GENERAL_LOCALMSPDIR=/var/hyperledger/orderer/msp
-      - ORDERER_OPERATIONS_LISTENADDRESS=0.0.0.0:8443
       - ORDERER_GENERAL_BOOTSTRAPMETHOD=file
       - ORDERER_GENERAL_BOOTSTRAPFILE=/var/hyperledger/orderer/orderer.genesis.block
+      - ORDERER_OPERATIONS_LISTENADDRESS=0.0.0.0:8443
       - ORDERER_GENERAL_TLS_ENABLED=true
       - ORDERER_GENERAL_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
       - ORDERER_GENERAL_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
@@ -36,13 +149,11 @@ services:
       - ORDERER_ADMIN_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
       - ORDERER_ADMIN_TLS_CLIENTROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
       - ORDERER_ADMIN_LISTENADDRESS=0.0.0.0:7053
-    working_dir: /opt/gopath/src/github.com/hyperledger/fabric
-    command: orderer
     volumes:
       - ./channel-artifacts/orderer.genesis.block:/var/hyperledger/orderer/orderer.genesis.block
-      - ./crypto-config/ordererOrganizations/medchain.id/orderers/orderer.medchain.id/msp:/var/hyperledger/orderer/msp
-      - ./crypto-config/ordererOrganizations/medchain.id/orderers/orderer.medchain.id/tls:/var/hyperledger/orderer/tls
-      - orderer.medchain.id:/var/hyperledger/production/orderer
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer1.medchain.id/msp:/var/hyperledger/orderer/msp
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer1.medchain.id/tls:/var/hyperledger/orderer/tls
+      - orderer1.medchain.id:/var/hyperledger/production/orderer
     ports:
       - 7050:7050
       - 7053:7053
@@ -57,16 +168,113 @@ services:
       retries: 10
       start_period: 30s
 
-  couchdb.klinik:
-    container_name: couchdb.klinik
+  # =============================================================
+  # ORDERER 2 — RAFT FOLLOWER
+  # =============================================================
+  orderer2.medchain.id:
+    container_name: orderer2.medchain.id
+    image: hyperledger/fabric-orderer:2.5
+    environment:
+      - FABRIC_LOGGING_SPEC=INFO
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=8050
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/var/hyperledger/orderer/msp
+      - ORDERER_GENERAL_BOOTSTRAPMETHOD=file
+      - ORDERER_GENERAL_BOOTSTRAPFILE=/var/hyperledger/orderer/orderer.genesis.block
+      - ORDERER_OPERATIONS_LISTENADDRESS=0.0.0.0:8444
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_CLUSTER_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_TLS_ENABLED=true
+      - ORDERER_ADMIN_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_ADMIN_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_ADMIN_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_TLS_CLIENTROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_LISTENADDRESS=0.0.0.0:8053
+    volumes:
+      - ./channel-artifacts/orderer.genesis.block:/var/hyperledger/orderer/orderer.genesis.block
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer2.medchain.id/msp:/var/hyperledger/orderer/msp
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer2.medchain.id/tls:/var/hyperledger/orderer/tls
+      - orderer2.medchain.id:/var/hyperledger/production/orderer
+    ports:
+      - 8050:8050
+      - 8053:8053
+      - 8444:8444
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/8050' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # =============================================================
+  # ORDERER 3 — RAFT FOLLOWER
+  # =============================================================
+  orderer3.medchain.id:
+    container_name: orderer3.medchain.id
+    image: hyperledger/fabric-orderer:2.5
+    environment:
+      - FABRIC_LOGGING_SPEC=INFO
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=9050
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/var/hyperledger/orderer/msp
+      - ORDERER_GENERAL_BOOTSTRAPMETHOD=file
+      - ORDERER_GENERAL_BOOTSTRAPFILE=/var/hyperledger/orderer/orderer.genesis.block
+      - ORDERER_OPERATIONS_LISTENADDRESS=0.0.0.0:8445
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_GENERAL_CLUSTER_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_TLS_ENABLED=true
+      - ORDERER_ADMIN_TLS_CERTIFICATE=/var/hyperledger/orderer/tls/server.crt
+      - ORDERER_ADMIN_TLS_PRIVATEKEY=/var/hyperledger/orderer/tls/server.key
+      - ORDERER_ADMIN_TLS_ROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_TLS_CLIENTROOTCAS=[/var/hyperledger/orderer/tls/ca.crt]
+      - ORDERER_ADMIN_LISTENADDRESS=0.0.0.0:9053
+    volumes:
+      - ./channel-artifacts/orderer.genesis.block:/var/hyperledger/orderer/orderer.genesis.block
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer3.medchain.id/msp:/var/hyperledger/orderer/msp
+      - ./organizations/ordererOrganizations/medchain.id/orderers/orderer3.medchain.id/tls:/var/hyperledger/orderer/tls
+      - orderer3.medchain.id:/var/hyperledger/production/orderer
+    ports:
+      - 9050:9050
+      - 9053:9053
+      - 8445:8445
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/9050' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # =============================================================
+  # COUCHDB — KLINIK PEER0
+  # =============================================================
+  couchdb.klinik.peer0:
+    container_name: couchdb.klinik.peer0
     image: couchdb:3.3.3
     environment:
       - COUCHDB_USER=admin
-      - COUCHDB_PASSWORD=adminpw
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
     ports:
       - 5984:5984
     volumes:
-      - ./data/couchdb/klinik:/opt/couchdb/data
+      - ./data/couchdb/klinik-peer0:/opt/couchdb/data
     networks:
       - fabric
     restart: unless-stopped
@@ -76,6 +284,31 @@ services:
       timeout: 10s
       retries: 10
 
+  # =============================================================
+  # COUCHDB — KLINIK PEER1
+  # =============================================================
+  couchdb.klinik.peer1:
+    container_name: couchdb.klinik.peer1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
+    ports:
+      - 6984:5984
+    volumes:
+      - ./data/couchdb/klinik-peer1:/opt/couchdb/data
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5984/_up"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # =============================================================
+  # PEER0 — KLINIK (READ + WRITE)
+  # =============================================================
   peer0.klinik.medchain.id:
     container_name: peer0.klinik.medchain.id
     image: hyperledger/fabric-peer:2.5
@@ -96,27 +329,25 @@ services:
       - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.klinik.medchain.id:7051
       - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.klinik.medchain.id:7051
       - CORE_PEER_LOCALMSPID=KlinikMSP
-      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp  # FIX: eksplisit path MSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
       - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:9443
       - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
-      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.klinik:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.klinik.peer0:5984
       - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
-      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
-    working_dir: /opt/gopath/src/github.com/hyperledger/fabric/peer
-    command: peer node start
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
     volumes:
       - /var/run/docker.sock:/host/var/run/docker.sock
-      - ./crypto-config/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/msp:/etc/hyperledger/fabric/msp
-      - ./crypto-config/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - ./organizations/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/tls:/etc/hyperledger/fabric/tls
       - peer0.klinik.medchain.id:/var/hyperledger/production
     ports:
       - 7051:7051
       - 7052:7052
       - 9443:9443
     depends_on:
-      orderer.medchain.id:
+      couchdb.klinik.peer0:
         condition: service_healthy
-      couchdb.klinik:
+      orderer1.medchain.id:
         condition: service_healthy
     networks:
       - fabric
@@ -128,14 +359,87 @@ services:
       retries: 10
       start_period: 30s
 
-  couchdb.akademik:
-    container_name: couchdb.akademik
+  # =============================================================
+  # PEER1 — KLINIK
+  # =============================================================
+  peer1.klinik.medchain.id:
+    container_name: peer1.klinik.medchain.id
+    image: hyperledger/fabric-peer:2.5
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=fabric_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_PROFILE_ENABLED=false
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+
+      # IDENTITAS PEER
+      - CORE_PEER_ID=peer1.klinik.medchain.id
+      - CORE_PEER_ADDRESS=peer1.klinik.medchain.id:7151
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:7151
+
+      # CHAINCODE PORT (WAJIB BEDA)
+      - CORE_PEER_CHAINCODEADDRESS=peer1.klinik.medchain.id:7152
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:7152
+
+      # GOSSIP (INI KUNCI)
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer1.klinik.medchain.id:7151
+      - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.klinik.medchain.id:7051
+
+      - CORE_PEER_LOCALMSPID=KlinikMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+
+      # OPERATIONS (MONITORING)
+      - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:9543
+
+      # COUCHDB (SAMA, BOLEH SHARE)
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.klinik.peer1:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
+
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - ./organizations/peerOrganizations/klinik.medchain.id/peers/peer1.klinik.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/klinik.medchain.id/peers/peer1.klinik.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - peer1.klinik.medchain.id:/var/hyperledger/production
+
+    ports:
+      - 7151:7151
+      - 7152:7152
+      - 9543:9543
+
+    depends_on:
+      couchdb.klinik.peer1:
+        condition: service_healthy
+      orderer1.medchain.id:
+        condition: service_healthy
+
+    networks:
+      - fabric
+
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/7151' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # =============================================================
+  # COUCHDB AKADEMIK
+  # =============================================================
+  couchdb.akademik.peer0:
+    container_name: couchdb.akademik.peer0
     image: couchdb:3.3.3
     environment:
       - COUCHDB_USER=admin
-      - COUCHDB_PASSWORD=adminpw
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
     ports:
-      - 6984:5984
+      - 7984:5984
     volumes:
       - ./data/couchdb/akademik:/opt/couchdb/data
     networks:
@@ -147,6 +451,31 @@ services:
       timeout: 10s
       retries: 10
 
+  # =============================================================
+  # COUCHDB — AKADEMIK PEER1
+  # =============================================================
+  couchdb.akademik.peer1:
+    container_name: couchdb.akademik.peer1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
+    ports:
+      - 8984:5984
+    volumes:
+      - ./data/couchdb/akademik-peer1:/opt/couchdb/data
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5984/_up"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # =============================================================
+  # PEER0 — AKADEMIK (READ ONLY)
+  # =============================================================
   peer0.akademik.medchain.id:
     container_name: peer0.akademik.medchain.id
     image: hyperledger/fabric-peer:2.5
@@ -167,27 +496,25 @@ services:
       - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.akademik.medchain.id:9051
       - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.akademik.medchain.id:9051
       - CORE_PEER_LOCALMSPID=AkademikMSP
-      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp  # FIX: eksplisit path MSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
       - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:10443
       - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
-      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.akademik:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.akademik.peer0:5984
       - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
-      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=adminpw
-    working_dir: /opt/gopath/src/github.com/hyperledger/fabric/peer
-    command: peer node start
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
     volumes:
       - /var/run/docker.sock:/host/var/run/docker.sock
-      - ./crypto-config/peerOrganizations/akademik.medchain.id/peers/peer0.akademik.medchain.id/msp:/etc/hyperledger/fabric/msp
-      - ./crypto-config/peerOrganizations/akademik.medchain.id/peers/peer0.akademik.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - ./organizations/peerOrganizations/akademik.medchain.id/peers/peer0.akademik.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/akademik.medchain.id/peers/peer0.akademik.medchain.id/tls:/etc/hyperledger/fabric/tls
       - peer0.akademik.medchain.id:/var/hyperledger/production
     ports:
       - 9051:9051
       - 9052:9052
       - 10443:10443
     depends_on:
-      orderer.medchain.id:
+      couchdb.akademik.peer0:
         condition: service_healthy
-      couchdb.akademik:
+      orderer1.medchain.id:
         condition: service_healthy
     networks:
       - fabric
@@ -199,40 +526,334 @@ services:
       retries: 10
       start_period: 30s
 
+  # =============================================================
+  # PEER1 — AKADEMIK
+  # =============================================================
+  peer1.akademik.medchain.id:
+    container_name: peer1.akademik.medchain.id
+    image: hyperledger/fabric-peer:2.5
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=fabric_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_PROFILE_ENABLED=false
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+
+      # IDENTITAS
+      - CORE_PEER_ID=peer1.akademik.medchain.id
+      - CORE_PEER_ADDRESS=peer1.akademik.medchain.id:9151
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:9151
+
+      # CHAINCODE
+      - CORE_PEER_CHAINCODEADDRESS=peer1.akademik.medchain.id:9152
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:9152
+
+      # GOSSIP (hubungkan ke peer0)
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer1.akademik.medchain.id:9151
+      - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.akademik.medchain.id:9051
+
+      - CORE_PEER_LOCALMSPID=AkademikMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+
+      # OPERATIONS
+      - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:11443
+
+      # COUCHDB (pakai yang sama)
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.akademik.peer1:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
+
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - ./organizations/peerOrganizations/akademik.medchain.id/peers/peer1.akademik.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/akademik.medchain.id/peers/peer1.akademik.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - peer1.akademik.medchain.id:/var/hyperledger/production
+
+    ports:
+      - 9151:9151
+      - 9152:9152
+      - 11443:11443
+
+    depends_on:
+      couchdb.akademik.peer1:
+        condition: service_healthy
+      orderer1.medchain.id:
+        condition: service_healthy
+
+    networks:
+      - fabric
+
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/9151' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+
+
+  # =============================================================
+  # COUCHDB — DOKTER PEER0
+  # =============================================================
+  couchdb.dokter.peer0:
+    container_name: couchdb.dokter.peer0
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
+    ports:
+      - 9984:5984
+    volumes:
+      - ./data/couchdb/dokter-peer0:/opt/couchdb/data
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5984/_up"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # =============================================================
+  # COUCHDB — DOKTER PEER1
+  # =============================================================
+  couchdb.dokter.peer1:
+    container_name: couchdb.dokter.peer1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
+    ports:
+      - 10984:5984
+    volumes:
+      - ./data/couchdb/dokter-peer1:/opt/couchdb/data
+    networks:
+      - fabric
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5984/_up"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  peer0.dokter.medchain.id:
+    container_name: peer0.dokter.medchain.id
+    image: hyperledger/fabric-peer:2.5
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=fabric_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_PROFILE_ENABLED=false
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+
+      - CORE_PEER_ID=peer0.dokter.medchain.id
+      - CORE_PEER_ADDRESS=peer0.dokter.medchain.id:10051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:10051
+
+      - CORE_PEER_CHAINCODEADDRESS=peer0.dokter.medchain.id:10052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:10052
+
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.dokter.medchain.id:10051
+      - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.dokter.medchain.id:10051
+
+      - CORE_PEER_LOCALMSPID=DokterMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+
+      - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:12443
+
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.dokter.peer0:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
+
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - ./organizations/peerOrganizations/dokter.medchain.id/peers/peer0.dokter.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/dokter.medchain.id/peers/peer0.dokter.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - peer0.dokter.medchain.id:/var/hyperledger/production
+
+    ports:
+      - 10051:10051
+      - 10052:10052
+      - 12443:12443
+
+    depends_on:
+      couchdb.dokter.peer0:
+        condition: service_healthy
+      orderer1.medchain.id:
+        condition: service_healthy
+
+    networks:
+      - fabric
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/10051' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  peer1.dokter.medchain.id:
+    container_name: peer1.dokter.medchain.id
+    image: hyperledger/fabric-peer:2.5
+    environment:
+      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=fabric_network
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_PROFILE_ENABLED=false
+      - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/tls/ca.crt
+
+      - CORE_PEER_ID=peer1.dokter.medchain.id
+      - CORE_PEER_ADDRESS=peer1.dokter.medchain.id:11051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:11051
+
+      - CORE_PEER_CHAINCODEADDRESS=peer1.dokter.medchain.id:11052
+      - CORE_PEER_CHAINCODELISTENADDRESS=0.0.0.0:11052
+
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer1.dokter.medchain.id:11051
+      - CORE_PEER_GOSSIP_BOOTSTRAP=peer0.dokter.medchain.id:10051
+
+      - CORE_PEER_LOCALMSPID=DokterMSP
+      - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/msp
+
+      - CORE_OPERATIONS_LISTENADDRESS=0.0.0.0:13443
+
+      - CORE_LEDGER_STATE_STATEDATABASE=CouchDB
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=couchdb.dokter.peer1:5984
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME=admin
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD=${COUCHDB_PASSWORD}
+
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - ./organizations/peerOrganizations/dokter.medchain.id/peers/peer1.dokter.medchain.id/msp:/etc/hyperledger/fabric/msp
+      - ./organizations/peerOrganizations/dokter.medchain.id/peers/peer1.dokter.medchain.id/tls:/etc/hyperledger/fabric/tls
+      - peer1.dokter.medchain.id:/var/hyperledger/production
+
+    ports:
+      - 11051:11051
+      - 11052:11052
+      - 13443:13443
+
+    depends_on:
+      couchdb.dokter.peer1:
+        condition: service_healthy
+      orderer1.medchain.id:
+        condition: service_healthy
+
+    networks:
+      - fabric
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/localhost/11051' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
   cli:
     container_name: cli
     image: hyperledger/fabric-tools:2.5
     tty: true
     stdin_open: true
+
     environment:
       - GOPATH=/opt/gopath
-      - CORE_VM_ENDPOINT=unix:///host/var/run/docker.sock
       - FABRIC_LOGGING_SPEC=INFO
+
+      # DEFAULT CONTEXT (boleh klinik)
       - CORE_PEER_ID=cli
       - CORE_PEER_ADDRESS=peer0.klinik.medchain.id:7051
       - CORE_PEER_LOCALMSPID=KlinikMSP
+
+      # TLS
       - CORE_PEER_TLS_ENABLED=true
       - CORE_PEER_TLS_CERT_FILE=/etc/hyperledger/fabric/crypto/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/tls/server.crt
       - CORE_PEER_TLS_KEY_FILE=/etc/hyperledger/fabric/crypto/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/tls/server.key
       - CORE_PEER_TLS_ROOTCERT_FILE=/etc/hyperledger/fabric/crypto/peerOrganizations/klinik.medchain.id/peers/peer0.klinik.medchain.id/tls/ca.crt
+
+      # MSP ADMIN DEFAULT
       - CORE_PEER_MSPCONFIGPATH=/etc/hyperledger/fabric/crypto/peerOrganizations/klinik.medchain.id/users/Admin@klinik.medchain.id/msp
-      - ORDERER_CA=/etc/hyperledger/fabric/crypto/ordererOrganizations/medchain.id/orderers/orderer.medchain.id/msp/tlscacerts/tlsca.medchain.id-cert.pem
+
+      # ORDERER TLS (pakai root CA, bukan spesifik 1 orderer)
+      - ORDERER_CA=/etc/hyperledger/fabric/crypto/ordererOrganizations/medchain.id/orderers/orderer1.medchain.id/msp/tlscacerts/tlsca.medchain.id-cert.pem
+
+      # PARAMETER (biar reusable)
       - CHANNEL_NAME=medchannel
       - CHAINCODE_NAME=medical
+
     working_dir: /etc/hyperledger/fabric
+
     command: /bin/bash
+
     volumes:
       - /var/run/docker.sock:/host/var/run/docker.sock
       - ./chaincode:/etc/hyperledger/fabric/chaincode
-      - ./crypto-config:/etc/hyperledger/fabric/crypto
+      - ./organizations:/etc/hyperledger/fabric/crypto
       - ./channel-artifacts:/etc/hyperledger/fabric/channel-artifacts
       - ./scripts:/etc/hyperledger/fabric/scripts
+
     depends_on:
-      orderer.medchain.id:
+      orderer1.medchain.id:
         condition: service_healthy
       peer0.klinik.medchain.id:
         condition: service_healthy
       peer0.akademik.medchain.id:
         condition: service_healthy
+      peer0.dokter.medchain.id:
+        condition: service_healthy
+
     networks:
       - fabric
+  
+  # =============================================================
+  # PROMETHEUS — METRICS COLLECTOR
+  # =============================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+    ports:
+      - 9090:9090
+    networks:
+      - fabric
+    restart: unless-stopped
+ 
+  # =============================================================
+  # GRAFANA — DASHBOARD
+  # =============================================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+    ports:
+      - 3000:3000
+    depends_on:
+      - prometheus
+    networks:
+      - fabric
+    restart: unless-stopped

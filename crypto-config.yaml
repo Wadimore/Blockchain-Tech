@@ -3,30 +3,40 @@ OrdererOrgs:
     Domain: medchain.id
     EnableNodeOUs: true
     Specs:
-      - Hostname: orderer
+      - Hostname: orderer1
+      - Hostname: orderer2
+      - Hostname: orderer3
 
 PeerOrgs:
-  # -------------------------------------------------------------------
+  # ---------------------------------------------------------
   # KLINIK — READ + WRITE
-  # Users: 3 = Admin (auto) + Dokter1 + Dokter2
-  # Tambah Count jika klinik punya lebih banyak dokter/staff
-  # -------------------------------------------------------------------
+  # ---------------------------------------------------------
   - Name: Klinik
     Domain: klinik.medchain.id
     EnableNodeOUs: true
     Template:
-      Count: 1       # jumlah peer — cukup 1 (bisa dikembangkan)
+      Count: 2
     Users:
-      Count: 2       
- 
-  # -------------------------------------------------------------------
+      Count: 2
+
+  # ---------------------------------------------------------
   # AKADEMIK — READ / VERIFY ONLY
-  # Users: 2 = Admin (auto) + Verifikator1
-  # -------------------------------------------------------------------
+  # ---------------------------------------------------------
   - Name: Akademik
     Domain: akademik.medchain.id
     EnableNodeOUs: true
     Template:
-      Count: 1       
+      Count: 2
     Users:
-      Count: 1       
+      Count: 1
+
+  # ---------------------------------------------------------
+  # DOKTER — READ + WRITE (endorser)
+  # ---------------------------------------------------------
+  - Name: Dokter
+    Domain: dokter.medchain.id
+    EnableNodeOUs: true
+    Template:
+      Count: 2
+    Users:
+      Count: 1

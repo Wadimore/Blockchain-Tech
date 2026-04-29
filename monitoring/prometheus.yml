@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'fabric-peers'
+    static_configs:
+      - targets:
+          - 'peer0.klinik.medchain.id:9443'
+          - 'peer0.akademik.medchain.id:9443'
+          - 'peer0.dokter.medchain.id:9443'
+
+  - job_name: 'fabric-orderers'
+    static_configs:
+      - targets:
+          - 'orderer1.medchain.id:8443'
+          - 'orderer2.medchain.id:8443'
+          - 'orderer3.medchain.id:8443'

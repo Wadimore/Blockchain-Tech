@@ -1,5 +1,6 @@
-# hyperledger
+# hyperledger / generated network material
 crypto-config/
+organizations/
 channel-artifacts/
 *.block
 *.tx
@@ -8,19 +9,40 @@ channel-artifacts/
 
 # database
 data/
+backend/backups/
+backend/uploads/
+uploads/
 *.couch
 *.db
 *.log
 
-# node
+# node / frontend build output
 node_modules/
+.next/
+.expo/
+dist/
+build/
+coverage/
 
 # env
 .env
+.env.*
+!.env.example
+!.env.local.example
 
 # build / package
 *.tar.gz
 
 # misc
+.DS_Store
+.vscode/
+.codex
+.codex/
 *.bak
 txid
+
+# generated test reports
+backend/tests/test-report-*.csv
+backend/tests/test-report-*.html
+backend/tests/throughput-result-*.csv
+backend/tests/chaincode-result-*.csv

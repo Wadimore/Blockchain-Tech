@@ -1,0 +1,8 @@
+{
+  "index": {
+    "fields": ["klinikID", "createdAt"]
+  },
+  "ddoc": "indexKlinikDoc",
+  "name": "indexKlinik",
+  "type": "json"
+}

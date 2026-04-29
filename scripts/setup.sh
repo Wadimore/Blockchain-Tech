@@ -50,16 +50,20 @@ log "Container lama sudah dimatikan."
 # 2. BERSIHKAN ARTEFAK LAMA
 # -----------------------------------------------------------------
 log "Membersihkan artefak lama..."
-rm -rf crypto-config channel-artifacts
-sudo rm -rf data
-mkdir -p channel-artifacts data/couchdb/klinik data/couchdb/akademik
+rm -rf organizations channel-artifacts
+# data/couchdb dimiliki user couchdb container — hapus via docker agar tidak butuh sudo
+docker run --rm -v "$PWD/data:/data" alpine sh -c "rm -rf /data/*" 2>/dev/null || rm -rf data 2>/dev/null || true
+mkdir -p channel-artifacts \
+  data/couchdb/klinik-peer0 data/couchdb/klinik-peer1 \
+  data/couchdb/akademik data/couchdb/akademik-peer1 \
+  data/couchdb/dokter-peer0 data/couchdb/dokter-peer1
 
 # -----------------------------------------------------------------
 # 3. GENERATE CRYPTO MATERIAL
 # -----------------------------------------------------------------
 log "Generating crypto material..."
-cryptogen generate --config=./crypto-config.yaml --output=crypto-config
-log "Crypto material berhasil dibuat di ./crypto-config/"
+cryptogen generate --config=./crypto-config.yaml --output=organizations
+log "Crypto material berhasil dibuat di ./organizations/"
 
 # -----------------------------------------------------------------
 # FIX: COPY SIGNCERTS KE ADMINCERTS
@@ -67,24 +71,24 @@ log "Crypto material berhasil dibuat di ./crypto-config/"
 # -----------------------------------------------------------------
 log "Menyalin signcerts ke admincerts untuk semua org..."
 
-for ORG in klinik akademik; do
+for ORG in klinik akademik dokter; do
   DOMAIN_ORG="${ORG}.${DOMAIN}"
-  ADMIN_CERT_SRC=$(ls crypto-config/peerOrganizations/${DOMAIN_ORG}/users/Admin@${DOMAIN_ORG}/msp/signcerts/*.pem 2>/dev/null | head -1)
+  ADMIN_CERT_SRC=$(ls organizations/peerOrganizations/${DOMAIN_ORG}/users/Admin@${DOMAIN_ORG}/msp/signcerts/*.pem 2>/dev/null | head -1)
   [ -z "$ADMIN_CERT_SRC" ] && error "Tidak ada signcert untuk Admin@${DOMAIN_ORG}"
 
   # 1. org-level MSP
-  mkdir -p "crypto-config/peerOrganizations/${DOMAIN_ORG}/msp/admincerts"
-  cp "$ADMIN_CERT_SRC" "crypto-config/peerOrganizations/${DOMAIN_ORG}/msp/admincerts/"
+  mkdir -p "organizations/peerOrganizations/${DOMAIN_ORG}/msp/admincerts"
+  cp "$ADMIN_CERT_SRC" "organizations/peerOrganizations/${DOMAIN_ORG}/msp/admincerts/"
 
   # 2. peer-level MSP (kritis — ini penyebab "creator is malformed")
-  for PEER_MSP in crypto-config/peerOrganizations/${DOMAIN_ORG}/peers/*/msp; do
+  for PEER_MSP in organizations/peerOrganizations/${DOMAIN_ORG}/peers/*/msp; do
     mkdir -p "${PEER_MSP}/admincerts"
     cp "$ADMIN_CERT_SRC" "${PEER_MSP}/admincerts/"
     log "  Peer MSP admincerts: ${PEER_MSP}/admincerts/"
   done
 
   # 3. user-level MSP
-  for USER_MSP in crypto-config/peerOrganizations/${DOMAIN_ORG}/users/*/msp; do
+  for USER_MSP in organizations/peerOrganizations/${DOMAIN_ORG}/users/*/msp; do
     mkdir -p "${USER_MSP}/admincerts"
     cp "$ADMIN_CERT_SRC" "${USER_MSP}/admincerts/"
   done
@@ -92,15 +96,15 @@ for ORG in klinik akademik; do
 done
 
 # Orderer org
-ORDERER_ADMIN_SRC=$(ls crypto-config/ordererOrganizations/${DOMAIN}/users/Admin@${DOMAIN}/msp/signcerts/*.pem 2>/dev/null | head -1)
+ORDERER_ADMIN_SRC=$(ls organizations/ordererOrganizations/${DOMAIN}/users/Admin@${DOMAIN}/msp/signcerts/*.pem 2>/dev/null | head -1)
 [ -z "$ORDERER_ADMIN_SRC" ] && error "Tidak ada signcert untuk Admin@${DOMAIN}"
-mkdir -p "crypto-config/ordererOrganizations/${DOMAIN}/msp/admincerts"
-cp "$ORDERER_ADMIN_SRC" "crypto-config/ordererOrganizations/${DOMAIN}/msp/admincerts/"
-for ORDERER_MSP in crypto-config/ordererOrganizations/${DOMAIN}/orderers/*/msp; do
+mkdir -p "organizations/ordererOrganizations/${DOMAIN}/msp/admincerts"
+cp "$ORDERER_ADMIN_SRC" "organizations/ordererOrganizations/${DOMAIN}/msp/admincerts/"
+for ORDERER_MSP in organizations/ordererOrganizations/${DOMAIN}/orderers/*/msp; do
   mkdir -p "${ORDERER_MSP}/admincerts"
   cp "$ORDERER_ADMIN_SRC" "${ORDERER_MSP}/admincerts/"
 done
-for ORDERER_USER_MSP in crypto-config/ordererOrganizations/${DOMAIN}/users/*/msp; do
+for ORDERER_USER_MSP in organizations/ordererOrganizations/${DOMAIN}/users/*/msp; do
   mkdir -p "${ORDERER_USER_MSP}/admincerts"
   cp "$ORDERER_ADMIN_SRC" "${ORDERER_USER_MSP}/admincerts/"
 done
@@ -111,7 +115,7 @@ log "Admincerts selesai disalin ke semua MSP (org, peer, user, orderer)."
 # -----------------------------------------------------------------
 log "Generating genesis block..."
 configtxgen \
-  -profile TwoOrgsOrdererGenesis \
+  -profile ThreeOrgsOrdererGenesis \
   -channelID system-channel \
   -outputBlock ./channel-artifacts/orderer.genesis.block
 log "Genesis block: ./channel-artifacts/orderer.genesis.block"
@@ -121,7 +125,7 @@ log "Genesis block: ./channel-artifacts/orderer.genesis.block"
 # -----------------------------------------------------------------
 log "Generating channel transaction untuk '$CHANNEL_NAME'..."
 configtxgen \
-  -profile TwoOrgsChannel \
+  -profile ThreeOrgsChannel \
   -outputCreateChannelTx ./channel-artifacts/${CHANNEL_NAME}.tx \
   -channelID $CHANNEL_NAME
 log "Channel tx: ./channel-artifacts/${CHANNEL_NAME}.tx"
@@ -131,7 +135,7 @@ log "Channel tx: ./channel-artifacts/${CHANNEL_NAME}.tx"
 # -----------------------------------------------------------------
 log "Generating anchor peer update — KlinikMSP..."
 configtxgen \
-  -profile TwoOrgsChannel \
+  -profile ThreeOrgsChannel \
   -outputAnchorPeersUpdate ./channel-artifacts/KlinikMSPanchors.tx \
   -channelID $CHANNEL_NAME \
   -asOrg KlinikMSP
@@ -142,11 +146,22 @@ log "Anchor peer Klinik: ./channel-artifacts/KlinikMSPanchors.tx"
 # -----------------------------------------------------------------
 log "Generating anchor peer update — AkademikMSP..."
 configtxgen \
-  -profile TwoOrgsChannel \
+  -profile ThreeOrgsChannel \
   -outputAnchorPeersUpdate ./channel-artifacts/AkademikMSPanchors.tx \
   -channelID $CHANNEL_NAME \
   -asOrg AkademikMSP
 log "Anchor peer Akademik: ./channel-artifacts/AkademikMSPanchors.tx"
+
+# -----------------------------------------------------------------
+# 7b. GENERATE ANCHOR PEER UPDATE — DOKTER
+# -----------------------------------------------------------------
+log "Generating anchor peer update — DokterMSP..."
+configtxgen \
+  -profile ThreeOrgsChannel \
+  -outputAnchorPeersUpdate ./channel-artifacts/DokterMSPanchors.tx \
+  -channelID $CHANNEL_NAME \
+  -asOrg DokterMSP
+log "Anchor peer Dokter: ./channel-artifacts/DokterMSPanchors.tx"
 
 # -----------------------------------------------------------------
 # 8. START DOCKER (setelah semua artefak siap)
@@ -160,10 +175,12 @@ $COMPOSE_CMD up -d
 # CLI tidak punya healthcheck, jadi expected healthy = 5
 # -----------------------------------------------------------------
 log "Menunggu semua container healthy..."
-MAX_WAIT=120
+# Jalankan ulang untuk start container yang tertunda (peers menunggu couchdb)
+$COMPOSE_CMD up -d 2>/dev/null || true
+MAX_WAIT=300
 ELAPSED=0
-INTERVAL=5
-EXPECTED=5  # orderer + 2 peer + 2 couchdb (cli tidak punya healthcheck)
+INTERVAL=10
+EXPECTED=15  # 3 orderers + 6 peers + 6 couchdb (ca/cli/prometheus/grafana tidak punya healthcheck)
 
 while [ $ELAPSED -lt $MAX_WAIT ]; do
   HEALTHY=$(docker ps --filter "health=healthy" --format "{{.Names}}" | wc -l)
@@ -181,6 +198,17 @@ if [ "$HEALTHY" -lt "$EXPECTED" ]; then
   docker ps
 fi
 
+# Pastikan CLI container sudah running
+$COMPOSE_CMD up -d cli 2>/dev/null || true
+log "Menunggu CLI container running..."
+CLI_WAIT=0
+until docker ps --filter "name=^cli$" --filter "status=running" --format "{{.Names}}" | grep -q "cli"; do
+  sleep 3
+  CLI_WAIT=$((CLI_WAIT + 3))
+  [ $CLI_WAIT -ge 60 ] && error "CLI container tidak berjalan setelah 60s"
+done
+log "CLI container siap."
+
 # -----------------------------------------------------------------
 # 10. BUAT CHANNEL (via CLI container)
 # -----------------------------------------------------------------
@@ -188,13 +216,14 @@ log "Membuat channel '$CHANNEL_NAME' via CLI container..."
 
 CLI_CRYPTO="/etc/hyperledger/fabric/crypto"
 CLI_ARTIFACTS="/etc/hyperledger/fabric/channel-artifacts"
-ORDERER_CA_CLI="${CLI_CRYPTO}/ordererOrganizations/${DOMAIN}/orderers/orderer.${DOMAIN}/msp/tlscacerts/tlsca.${DOMAIN}-cert.pem"
+ORDERER_CA_CLI="${CLI_CRYPTO}/ordererOrganizations/${DOMAIN}/orderers/orderer1.${DOMAIN}/msp/tlscacerts/tlsca.${DOMAIN}-cert.pem"
 PEER0_KLINIK_CA_CLI="${CLI_CRYPTO}/peerOrganizations/klinik.${DOMAIN}/peers/peer0.klinik.${DOMAIN}/tls/ca.crt"
 PEER0_AKADEMIK_CA_CLI="${CLI_CRYPTO}/peerOrganizations/akademik.${DOMAIN}/peers/peer0.akademik.${DOMAIN}/tls/ca.crt"
+PEER0_DOKTER_CA_CLI="${CLI_CRYPTO}/peerOrganizations/dokter.${DOMAIN}/peers/peer0.dokter.${DOMAIN}/tls/ca.crt"
 
 docker exec cli peer channel create \
-  -o orderer.${DOMAIN}:7050 \
-  --ordererTLSHostnameOverride orderer.${DOMAIN} \
+  -o orderer1.${DOMAIN}:7050 \
+  --ordererTLSHostnameOverride orderer1.${DOMAIN} \
   -c $CHANNEL_NAME \
   -f ${CLI_ARTIFACTS}/${CHANNEL_NAME}.tx \
   --outputBlock ${CLI_ARTIFACTS}/${CHANNEL_NAME}.block \
@@ -221,12 +250,24 @@ docker exec \
 log "peer0.akademik bergabung ke channel."
 
 # -----------------------------------------------------------------
+# 12b. JOIN PEER DOKTER
+# -----------------------------------------------------------------
+log "Menggabungkan peer0.dokter ke channel..."
+docker exec \
+  -e CORE_PEER_LOCALMSPID=DokterMSP \
+  -e CORE_PEER_ADDRESS=peer0.dokter.${DOMAIN}:10051 \
+  -e CORE_PEER_MSPCONFIGPATH=${CLI_CRYPTO}/peerOrganizations/dokter.${DOMAIN}/users/Admin@dokter.${DOMAIN}/msp \
+  -e CORE_PEER_TLS_ROOTCERT_FILE=$PEER0_DOKTER_CA_CLI \
+  cli peer channel join -b ${CLI_ARTIFACTS}/${CHANNEL_NAME}.block
+log "peer0.dokter bergabung ke channel."
+
+# -----------------------------------------------------------------
 # 13. UPDATE ANCHOR PEERS
 # -----------------------------------------------------------------
 log "Mengupdate anchor peer Klinik..."
 docker exec cli peer channel update \
-  -o orderer.${DOMAIN}:7050 \
-  --ordererTLSHostnameOverride orderer.${DOMAIN} \
+  -o orderer1.${DOMAIN}:7050 \
+  --ordererTLSHostnameOverride orderer1.${DOMAIN} \
   -c $CHANNEL_NAME \
   -f ${CLI_ARTIFACTS}/KlinikMSPanchors.tx \
   --tls --cafile $ORDERER_CA_CLI
@@ -238,10 +279,23 @@ docker exec \
   -e CORE_PEER_MSPCONFIGPATH=${CLI_CRYPTO}/peerOrganizations/akademik.${DOMAIN}/users/Admin@akademik.${DOMAIN}/msp \
   -e CORE_PEER_TLS_ROOTCERT_FILE=$PEER0_AKADEMIK_CA_CLI \
   cli peer channel update \
-  -o orderer.${DOMAIN}:7050 \
-  --ordererTLSHostnameOverride orderer.${DOMAIN} \
+  -o orderer1.${DOMAIN}:7050 \
+  --ordererTLSHostnameOverride orderer1.${DOMAIN} \
   -c $CHANNEL_NAME \
   -f ${CLI_ARTIFACTS}/AkademikMSPanchors.tx \
+  --tls --cafile $ORDERER_CA_CLI
+
+log "Mengupdate anchor peer Dokter..."
+docker exec \
+  -e CORE_PEER_LOCALMSPID=DokterMSP \
+  -e CORE_PEER_ADDRESS=peer0.dokter.${DOMAIN}:10051 \
+  -e CORE_PEER_MSPCONFIGPATH=${CLI_CRYPTO}/peerOrganizations/dokter.${DOMAIN}/users/Admin@dokter.${DOMAIN}/msp \
+  -e CORE_PEER_TLS_ROOTCERT_FILE=$PEER0_DOKTER_CA_CLI \
+  cli peer channel update \
+  -o orderer1.${DOMAIN}:7050 \
+  --ordererTLSHostnameOverride orderer1.${DOMAIN} \
+  -c $CHANNEL_NAME \
+  -f ${CLI_ARTIFACTS}/DokterMSPanchors.tx \
   --tls --cafile $ORDERER_CA_CLI
 
 # -----------------------------------------------------------------

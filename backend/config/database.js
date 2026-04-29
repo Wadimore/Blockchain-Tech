@@ -1,46 +1,26 @@
-const { Sequelize } = require('sequelize');
-require('dotenv').config();
+const mysql = require("mysql2/promise");
+require("dotenv").config();
 
-// Database Website (dipoverify) — users, pasien, jadwal
-const webDB = new Sequelize(
-  process.env.DB_WEB_NAME,
-  process.env.DB_WEB_USER,
-  process.env.DB_WEB_PASS,
-  {
-    host: process.env.DB_WEB_HOST,
-    port: process.env.DB_WEB_PORT,
-    dialect: 'mysql',
-    logging: false,
-  }
-);
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASS || process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "medical_blockchain",
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  timezone: "+07:00",
+  charset: "utf8mb4",
+});
 
-// Database Mobile — mahasiswa, rekam_medis, surat_sakit, notifikasi
-const mobileDB = new Sequelize(
-  process.env.DB_MOBILE_NAME,
-  process.env.DB_MOBILE_USER,
-  process.env.DB_MOBILE_PASS,
-  {
-    host: process.env.DB_MOBILE_HOST,
-    port: process.env.DB_MOBILE_PORT,
-    dialect: 'mysql',
-    logging: false,
-  }
-);
+pool.getConnection()
+  .then((conn) => {
+    console.log("✅ Database MySQL terhubung");
+    conn.release();
+  })
+  .catch((err) => {
+    console.error("❌ Gagal koneksi database:", err.message);
+  });
 
-async function testConnections() {
-  try {
-    await webDB.authenticate();
-    console.log('[DB] Website database connected');
-  } catch (err) {
-    console.error('[DB] Website database GAGAL:', err.message);
-  }
-
-  try {
-    await mobileDB.authenticate();
-    console.log('[DB] Mobile database connected');
-  } catch (err) {
-    console.error('[DB] Mobile database GAGAL:', err.message);
-  }
-}
-
-module.exports = { webDB, mobileDB, testConnections };
+module.exports = pool;
