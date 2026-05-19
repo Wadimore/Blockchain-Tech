@@ -108,16 +108,13 @@ module.exports = async function run(ctx) {
     skenario: 'Login sebagai mahasiswa, akses endpoint verifikasi yang memerlukan role lebih tinggi',
     harapan:  '403 Forbidden atau akses ditolak',
   }, async () => {
-    // Login sebagai mahasiswa — coba dengan credential yang mungkin ada
-    let mhsToken = null;
-    try {
-      mhsToken = await http.login('mahasiswa_test', 'password', base);
-    } catch {
-      // Jika user tidak ada, buat JWT palsu dengan role mahasiswa
-      const jwt = require('jsonwebtoken');
-      const secret = process.env.JWT_SECRET || 'secret';
-      mhsToken = jwt.sign({ id: 9999, role: 'mahasiswa', username: 'test' }, secret, { expiresIn: '1h' });
-    }
+    const jwt = require('jsonwebtoken');
+    const secret = process.env.JWT_SECRET || 'secret';
+    const mhsToken = jwt.sign(
+      { id: 9999, role: 'mahasiswa', username: 'test-mahasiswa' },
+      secret,
+      { expiresIn: '1h' }
+    );
     const id  = ctx.chainSuratId || 'dummy-id';
     const res = await http.patch(`/api/web/surat-sakit/${id}/verifikasi`, {}, mhsToken, base);
     assert(

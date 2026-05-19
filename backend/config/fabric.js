@@ -8,6 +8,12 @@ require('dotenv').config();
 const DOMAIN = process.env.FABRIC_DOMAIN;
 const CRYPTO_PATH = path.resolve(__dirname, '..', process.env.FABRIC_CRYPTO_PATH);
 
+function deadlineFromEnv(name, fallbackMs) {
+  const value = Number(process.env[name]);
+  const timeoutMs = Number.isFinite(value) && value > 0 ? value : fallbackMs;
+  return Date.now() + timeoutMs;
+}
+
 function getOrgConfig(org = 'klinik') {
   const configs = {
     klinik: {
@@ -107,10 +113,10 @@ async function connectToFabric(org = 'klinik') {
     identity,
     signer,
     hash: hash.sha256,
-    evaluateOptions: () => ({ deadline: Date.now() + 5000 }),
-    endorseOptions: () => ({ deadline: Date.now() + 15000 }),
-    submitOptions: () => ({ deadline: Date.now() + 5000 }),
-    commitStatusOptions: () => ({ deadline: Date.now() + 60000 }),
+    evaluateOptions: () => ({ deadline: deadlineFromEnv('FABRIC_EVALUATE_TIMEOUT_MS', 5000) }),
+    endorseOptions: () => ({ deadline: deadlineFromEnv('FABRIC_ENDORSE_TIMEOUT_MS', 15000) }),
+    submitOptions: () => ({ deadline: deadlineFromEnv('FABRIC_SUBMIT_TIMEOUT_MS', 30000) }),
+    commitStatusOptions: () => ({ deadline: deadlineFromEnv('FABRIC_COMMIT_STATUS_TIMEOUT_MS', 60000) }),
   });
 
   // 7. Get Contract

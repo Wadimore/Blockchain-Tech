@@ -1,8 +1,8 @@
 # DipoVerify - Blockchain Medical Letter Verification
 
-DipoVerify adalah sistem verifikasi surat sakit berbasis Hyperledger Fabric. Data operasional klinik disimpan off-chain di MySQL, sedangkan hash surat sakit dicatat on-chain agar keaslian dokumen dapat diverifikasi melalui QR code.
+DipoVerify adalah sistem rekam medis dan verifikasi surat sakit berbasis Hyperledger Fabric. Data operasional klinik disimpan off-chain di MySQL, sedangkan hash surat sakit dicatat on-chain agar keaslian dokumen dapat diverifikasi melalui QR code.
 
-Project ini berisi backend Express, smart contract Fabric, dashboard web untuk admin/dokter/akademik, website publik, dan aplikasi mobile Expo untuk mahasiswa.
+Project ini berisi backend Express, smart contract Fabric, website publik untuk landing dan reservasi, dashboard monitoring untuk admin/dokter/akademik, dan aplikasi mobile Expo untuk mahasiswa.
 
 ## Fitur Utama
 
@@ -38,8 +38,8 @@ Capstone/
 │   └── schema.sql                                # skema MySQL
 ├── chaincode/medical/                            # smart contract Hyperledger Fabric
 ├── Front End Mobile dan Web/
-│   ├── Monitoring Web/                           # dashboard admin/dokter/akademik + verify QR
-│   ├── Website Public/                           # landing/reservasi publik opsional
+│   ├── Website Public/                           # landing page dan reservasi publik
+│   ├── Monitoring Web/                           # dashboard admin/dokter/akademik
 │   └── Frontend Mobile/medical-blockchain-mobile/ # aplikasi Expo mahasiswa
 ├── monitoring/                                   # Prometheus dan Grafana provisioning
 ├── scripts/                                      # setup dan deploy Fabric
@@ -66,6 +66,38 @@ Gunakan file contoh berikut untuk membuat konfigurasi lokal:
 - `Front End Mobile dan Web/Monitoring Web/.env.local.example`
 - `Front End Mobile dan Web/Website Public/.env.local.example`
 - `Front End Mobile dan Web/Frontend Mobile/medical-blockchain-mobile/.env.example`
+
+## Port Default
+
+Gunakan `localhost` jika semua layanan dibuka dari laptop yang sama. Jika diakses dari HP fisik, Expo Go, atau perangkat lain di Wi-Fi yang sama, gunakan IP lokal laptop, misalnya `http://<IP-LOKAL>:3001`.
+
+| Layanan | Port | URL lokal |
+|---------|------|-----------|
+| Backend API | 3001 | `http://localhost:3001` |
+| Website Public | 3002 | `http://localhost:3002` |
+| Monitoring Web | 3003 | `http://localhost:3003` |
+| Mobile API | 3001 | `http://<IP-LOKAL>:3001/api` |
+
+Contoh konfigurasi saat memakai IP lokal:
+
+```env
+# backend/.env
+BASE_URL=http://<IP-LOKAL>:3001
+PUBLIC_WEB_URL=http://<IP-LOKAL>:3002
+SERVER_IP=<IP-LOKAL>
+CORS_ORIGIN=http://localhost:3002,http://localhost:3003,http://<IP-LOKAL>:3002,http://<IP-LOKAL>:3003,http://<IP-LOKAL>:8081
+
+# Front End Mobile dan Web/Website Public/.env.local
+NEXT_PUBLIC_API_URL=http://<IP-LOKAL>:3001
+API_URL=http://<IP-LOKAL>:3001
+
+# Front End Mobile dan Web/Monitoring Web/.env.local
+NEXT_PUBLIC_API_URL=http://<IP-LOKAL>:3001
+API_URL=http://<IP-LOKAL>:3001
+
+# Front End Mobile dan Web/Frontend Mobile/medical-blockchain-mobile/.env
+EXPO_PUBLIC_API_URL=http://<IP-LOKAL>:3001/api
+```
 
 ## Prasyarat
 
@@ -105,6 +137,15 @@ Install dependency web monitoring:
 
 ```bash
 cd "Front End Mobile dan Web/Monitoring Web"
+npm install
+cp .env.local.example .env.local
+cd ../..
+```
+
+Install dependency website public:
+
+```bash
+cd "Front End Mobile dan Web/Website Public"
 npm install
 cp .env.local.example .env.local
 cd ../..
@@ -156,17 +197,17 @@ cd backend
 npm start
 ```
 
+Jalankan Website Public:
+
+```bash
+cd "Front End Mobile dan Web/Website Public"
+npm run dev -- --hostname 0.0.0.0 --port 3002
+```
+
 Jalankan Monitoring Web:
 
 ```bash
 cd "Front End Mobile dan Web/Monitoring Web"
-npm run dev -- --hostname 0.0.0.0 --port 3002
-```
-
-Jalankan Website Public opsional:
-
-```bash
-cd "Front End Mobile dan Web/Website Public"
 npm run dev -- --hostname 0.0.0.0 --port 3003
 ```
 
@@ -202,6 +243,14 @@ Untuk web monitoring:
 
 ```bash
 cd "Front End Mobile dan Web/Monitoring Web"
+npm run lint
+npx tsc --noEmit
+```
+
+Untuk website public:
+
+```bash
+cd "Front End Mobile dan Web/Website Public"
 npm run lint
 npx tsc --noEmit
 ```

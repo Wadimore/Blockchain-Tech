@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Eye, X, Users, RefreshCw } from "lucide-react";
+import { useSocket } from "../hooks/useSocket";
 
 const TEAL = "#4db6ac";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -303,6 +304,10 @@ export default function DataMahasiswaAkademikSection() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useSocket({
+    "rekam_medis:baru": fetchData,
+  });
 
   const filtered = useMemo(() => {
     const keyword = search.toLowerCase().trim();

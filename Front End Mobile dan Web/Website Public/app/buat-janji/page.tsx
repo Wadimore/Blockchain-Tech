@@ -24,11 +24,7 @@ type ReservasiResult = {
   tanggalReservasi: string;
   waktuReservasi: string;
   keluhan: string;
-};
-
-type ReservasiApiResult = Partial<ReservasiResult> & {
-  id?: number;
-  no?: number;
+  status?: "Disetujui" | "Menunggu" | "Ditolak";
 };
 
 const API_BASE_URL =
@@ -54,17 +50,6 @@ function getTipePasien(activeTab: ActiveTab): "Mahasiswa" | "Non Mahasiswa" {
   return activeTab === "mahasiswa" ? "Mahasiswa" : "Non Mahasiswa";
 }
 
-function normalizeReservasiResult(data: ReservasiApiResult): ReservasiResult {
-  return {
-    idReservasi: Number(data.idReservasi ?? data.id ?? 0),
-    nomorAntrian: Number(data.nomorAntrian ?? data.no ?? 0),
-    nama: data.nama || "-",
-    tanggalReservasi: data.tanggalReservasi || "-",
-    waktuReservasi: data.waktuReservasi || "-",
-    keluhan: data.keluhan || "-",
-  };
-}
-
 function handleDownloadPDF(result: ReservasiResult) {
   const nomorTampil = String(result.nomorAntrian).padStart(4, "0");
   const content = `
@@ -77,10 +62,10 @@ Nama Pasien    : ${result.nama}
 Tanggal        : ${result.tanggalReservasi}
 Waktu          : ${result.waktuReservasi}
 Keluhan        : ${result.keluhan}
-Status         : Menunggu Konfirmasi
+Status         : Berhasil / Disetujui
 
 =====================================
-Harap simpan bukti ini dan tunjukkan
+Reservasi langsung berhasil. Simpan bukti ini dan tunjukkan
 kepada petugas saat tiba di klinik.
 Nomor antrian direset setiap hari.
 =====================================
@@ -120,7 +105,7 @@ function handlePrint(result: ReservasiResult) {
         td:first-child { color: #6b7280; width: 140px; }
         td:last-child  { color: #111827; font-weight: 500; }
         .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 11px; color: #9ca3af; }
-        .status { display: inline-block; background: #fef9c3; color: #854d0e; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .status { display: inline-block; background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         @media print { button { display: none; } }
       </style>
     </head>
@@ -139,7 +124,7 @@ function handlePrint(result: ReservasiResult) {
         <tr><td>Tanggal</td><td>${result.tanggalReservasi}</td></tr>
         <tr><td>Waktu</td><td>${result.waktuReservasi}</td></tr>
         <tr><td>Keluhan</td><td>${result.keluhan}</td></tr>
-        <tr><td>Status</td><td><span class="status">Menunggu Konfirmasi</span></td></tr>
+        <tr><td>Status</td><td><span class="status">Berhasil / Disetujui</span></td></tr>
       </table>
       <div class="footer">
         <p>Harap tunjukkan bukti ini kepada petugas saat tiba di klinik.</p>
@@ -263,11 +248,7 @@ export default function BuatJanjiPage() {
       setOtpVerified(false);
       setOtp("");
       setOtpAttempts((prev) => prev + 1);
-      setMessage(
-        data?.data?.otp
-          ? `OTP berhasil dibuat untuk ${cleanEmail}. Kode demo: ${data.data.otp}`
-          : `OTP berhasil dikirim ke ${cleanEmail}. Silakan cek email Anda.`
-      );
+      setMessage(`OTP berhasil dikirim ke ${cleanEmail}. Silakan cek email Anda.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan saat mengirim OTP.");
     } finally {
@@ -371,7 +352,10 @@ export default function BuatJanjiPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || "Gagal membuat reservasi.");
 
-      setReservasiResult(normalizeReservasiResult(data.data || {}));
+      setReservasiResult({
+        ...data.data,
+        status: data.data?.status || "Disetujui",
+      });
       setFormData(initialFormData);
       resetOtpState();
     } catch (err) {
@@ -400,7 +384,7 @@ export default function BuatJanjiPage() {
             </div>
             <h1 className="text-2xl font-bold text-gray-900">Reservasi Berhasil!</h1>
             <p className="text-sm text-gray-500 mt-1 text-center">
-              Simpan nomor antrian Anda di bawah ini
+              Reservasi langsung berhasil. Simpan nomor antrian Anda di bawah ini
             </p>
           </div>
 
@@ -428,8 +412,8 @@ export default function BuatJanjiPage() {
             ))}
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">Status</span>
-              <span className="bg-yellow-100 text-yellow-700 text-xs font-semibold px-3 py-1 rounded-full">
-                Menunggu Konfirmasi
+              <span className="bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
+                Berhasil / Disetujui
               </span>
             </div>
           </div>
@@ -701,7 +685,7 @@ export default function BuatJanjiPage() {
                     Silakan cek email lalu masukkan kode OTP di bawah ini.
                   </>
                 ) : (
-                  <>Setelah klik Kirim OTP, masukkan 6 digit kode OTP di kolom bawah ini.</>
+                  <>Setelah klik &quot;Kirim OTP&quot;, masukkan 6 digit kode OTP di kolom bawah ini.</>
                 )}
               </p>
 
@@ -797,7 +781,7 @@ export default function BuatJanjiPage() {
         </form>
 
         <p className="text-center text-xs text-gray-400 mt-6">
-          Reservasi hanya dapat dikirim setelah email berhasil diverifikasi
+          Satu email hanya dapat membuat 1 reservasi pada tanggal yang sama
         </p>
       </div>
 

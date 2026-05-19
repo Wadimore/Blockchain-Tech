@@ -13,7 +13,8 @@
     "test:throughput": "node tests/throughput-test.js",
     "test:chaincode": "node tests/chaincode-efficiency-test.js",
     "test:all": "node tests/run-all.js",
-    "test:suite": "node tests/run-all.js --suite"
+    "test:suite": "node tests/run-all.js --suite",
+    "test:safety": "node tests/run-all.js --suite safety"
   },
   "keywords": [],
   "author": "",

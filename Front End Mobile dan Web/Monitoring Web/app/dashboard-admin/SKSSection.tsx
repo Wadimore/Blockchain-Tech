@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Users, FileText, UserRound, RefreshCw } from "lucide-react";
+import { useState, useEffect } from "react"; import { Users, FileText, UserRound } from "lucide-react";
+import { useSocket } from "../hooks/useSocket";
 
 const TEAL   = "#4db6ac";
 const BLUE   = "#3b82f6";
@@ -128,7 +128,24 @@ export default function SKSSection() {
     }
   };
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => {
+    fetchAll();
+  }, []);
+
+  useSocket({
+    "rekam_medis:baru": () => {
+      console.log("[SKSSection] rekam_medis:baru");
+      fetchAll();
+    },
+    "surat_sakit:baru": () => {
+      console.log("[SKSSection] surat_sakit:baru");
+      fetchAll();
+    },
+    "surat_sakit:update": () => {
+      console.log("[SKSSection] surat_sakit:update");
+      fetchAll();
+    },
+  });
 
   // ── Filter helper ──────────────────────────────────────────────────────────
   const isInFilter = (tanggal: string): boolean => {
@@ -199,10 +216,6 @@ export default function SKSSection() {
             Menampilkan statistik surat sakit dari database.
           </p>
         </div>
-        <button onClick={fetchAll}
-          style={{ padding: "8px 14px", border: "1px solid #d0d0d0", borderRadius: 8, backgroundColor: "#fff", cursor: "pointer", fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
-          <RefreshCw size={14} /> Refresh
-        </button>
       </div>
 
       {/* Cards */}

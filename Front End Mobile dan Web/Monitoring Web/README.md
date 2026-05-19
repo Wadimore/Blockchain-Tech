@@ -1,51 +1,36 @@
-# DipoVerify Monitoring Web
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
 
-Monitoring Web adalah aplikasi Next.js untuk dashboard admin klinik, dokter, akademik, landing publik, login, dan halaman verifikasi QR surat sakit.
+## Getting Started
 
-## Fitur
-
-- Dashboard admin untuk pasien, reservasi, rekam medis, surat sakit, dan riwayat.
-- Dashboard dokter untuk approval surat sakit.
-- Dashboard akademik untuk melihat dan mengunduh surat terverifikasi.
-- Halaman publik `/verify/<id>` untuk validasi QR tanpa login.
-- Integrasi ke backend melalui `NEXT_PUBLIC_API_URL`.
-
-## Setup
+First, run the development server:
 
 ```bash
-cd "Front End Mobile dan Web/Monitoring Web"
-npm install
-cp .env.local.example .env.local
+npm run dev
+# or
+yarn dev
+# or
+pnpm dev
+# or
+bun dev
 ```
 
-Isi `.env.local`:
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-```env
-NEXT_PUBLIC_API_URL=http://localhost:3001
-```
+You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
 
-Untuk akses dari HP, ganti `localhost` dengan IP lokal laptop.
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Menjalankan
+## Learn More
 
-```bash
-npm run dev -- --hostname 0.0.0.0 --port 3002
-```
+To learn more about Next.js, take a look at the following resources:
 
-Akses:
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 
-```text
-http://localhost:3002
-http://<IP-LOKAL>:3002
-```
+You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Validasi
+## Deploy on Vercel
 
-```bash
-npm run lint
-npx tsc --noEmit
-```
+The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
-## Catatan
-
-Jangan commit `.env.local`, `.next/`, `node_modules/`, atau `tsconfig.tsbuildinfo`.
+Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

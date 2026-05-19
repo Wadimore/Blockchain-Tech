@@ -25,7 +25,7 @@ export default function DashboardPage() {
       } else {
         router.push('/login');
       }
-    } catch {
+    } catch (error) {
       router.push('/login');
     }
   }, [router]);

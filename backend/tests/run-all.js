@@ -10,16 +10,19 @@
  *   D. Keamanan                      (SEC-SS-01..08)
  *   E. Integrasi On-Chain vs Off-Chain (INT-SS-01..04)
  *   F. Verifikasi Publik / QR        (PUB-SS-01..04)
+ *   G. Safety                        (SAF-SS-01..04)
  *
  * Usage:
  *   node tests/run-all.js
  *   node tests/run-all.js --suite chaincode
- *   node tests/run-all.js --suite api,security
+ *   node tests/run-all.js --suite api,security,safety
  *
  * Env vars:
  *   TEST_BASE_URL        — default: http://localhost:3001
  *   TEST_ADMIN_USERNAME  — default: admin
- *   TEST_ADMIN_PASSWORD  — default: password
+ *   TEST_ADMIN_PASSWORD  — default: Demo1234!
+ *   TEST_DOKTER_USERNAME — default: budiman
+ *   TEST_DOKTER_PASSWORD — default: TEST_ADMIN_PASSWORD
  *   TEST_DURATION_PERF   — detik untuk load test (default: 15)
  *   TEST_CONNS_PERF      — koneksi autocannon (default: 10)
  *   TEST_ITERS_PERF      — iterasi write test (default: 10)
@@ -36,7 +39,9 @@ const { printSummary, saveCsv } = require('./helpers/runner');
 
 const BASE_URL  = process.env.TEST_BASE_URL       || 'http://localhost:3001';
 const USERNAME  = process.env.TEST_ADMIN_USERNAME  || 'admin';
-const PASSWORD  = process.env.TEST_ADMIN_PASSWORD  || 'password';
+const PASSWORD  = process.env.TEST_ADMIN_PASSWORD  || 'Demo1234!';
+const DOKTER_USERNAME = process.env.TEST_DOKTER_USERNAME || 'budiman';
+const DOKTER_PASSWORD = process.env.TEST_DOKTER_PASSWORD || PASSWORD;
 
 // ── Filter suite dari argumen CLI ─────────────────────────────────────────────
 const filterArg = process.argv.find(a => a.startsWith('--suite=') || a === '--suite');
@@ -52,6 +57,7 @@ const SUITES = [
   { key: 'security',     label: 'D', file: './suite/04-security'     },
   { key: 'integration',  label: 'E', file: './suite/05-integration'  },
   { key: 'qr',           label: 'F', file: './suite/06-qr-public'    },
+  { key: 'safety',       label: 'G', file: './suite/07-safety'       },
 ];
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -61,6 +67,7 @@ const SUITES = [
   console.log('█'.repeat(65));
   console.log(`  Base URL   : ${BASE_URL}`);
   console.log(`  Username   : ${USERNAME}`);
+  console.log(`  Dokter     : ${DOKTER_USERNAME}`);
   console.log(`  Session ID : ${(ctx => ctx)(null)}`);
   console.log(`  Filter     : ${FILTER ? FILTER.join(', ') : 'semua suite'}`);
   console.log('');
@@ -71,6 +78,7 @@ const SUITES = [
     sessionId:  uuidv4(),
     serverUp:   false,
     token:      null,
+    dokterToken:null,
     // Chaincode test state
     chainSuratId:    null,
     chainSuratHash:  null,
@@ -104,6 +112,15 @@ const SUITES = [
     } catch (err) {
       console.log(`GAGAL — ${err.message}`);
       console.log('  Beberapa test yang butuh auth akan gagal.\n');
+    }
+
+    process.stdout.write('Login dokter... ');
+    try {
+      ctx.dokterToken = await httpClient.login(DOKTER_USERNAME, DOKTER_PASSWORD, BASE_URL);
+      console.log('OK');
+    } catch (err) {
+      console.log(`GAGAL — ${err.message}`);
+      console.log('  Test approval dokter akan gagal jika token dokter tidak tersedia.\n');
     }
   }
 

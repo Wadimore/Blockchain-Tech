@@ -1,6 +1,7 @@
 // app/(public)/page.tsx
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ShieldCheck, FileText, Users, CheckCircle } from "lucide-react"
+import { ShieldCheck, FileText, Users, CheckCircle, ArrowRight } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { articles } from "@/lib/articles"
@@ -89,7 +90,7 @@ export default function Home() {
                 <Users className="h-12 w-12 text-primary mb-4" />
                 <CardTitle>Multi Role Access</CardTitle>
                 <CardDescription>
-                  Sistem role-based untuk admin klinik dan akademik dengan akses terpisah
+                  Sistem role-based untuk admin klinik,akademik dan dokter dengan akses terpisah
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -141,7 +142,6 @@ export default function Home() {
                   src="/artikel.png"
                   alt="Gambar Artikel"
                   fill
-                  sizes="(min-width: 768px) 33vw, 100vw"
                   className="object-cover object-center"
                   priority={false}
                 />
@@ -165,7 +165,6 @@ export default function Home() {
                   src="/artikel.png"
                   alt="Gambar Artikel"
                   fill
-                  sizes="(min-width: 768px) 33vw, 100vw"
                   className="object-cover object-center"
                   priority={false}
                 />
@@ -189,7 +188,6 @@ export default function Home() {
                   src="/artikel.png"
                   alt="Gambar Artikel"
                   fill
-                  sizes="(min-width: 768px) 33vw, 100vw"
                   className="object-cover object-center"
                   priority={false}
                 />

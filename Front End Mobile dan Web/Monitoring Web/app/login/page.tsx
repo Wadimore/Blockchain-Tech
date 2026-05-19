@@ -9,15 +9,37 @@ import { ShieldCheck } from "lucide-react";
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+type LoginResponse = {
+  token?: string;
+  role?: string;
+  name?: string;
+  user?: {
+    id?: number;
+    name?: string;
+    username?: string;
+    role?: string;
+  };
+  message?: string;
+};
+
+function setCookie(name: string, value: string, maxAge = 86400) {
+  document.cookie = `${name}=${encodeURIComponent(
+    value
+  )}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
-    if (!username || !password) {
+    const cleanUsername = username.trim();
+
+    if (!cleanUsername || !password) {
       setError("Harap isi username dan password.");
       return;
     }
@@ -31,14 +53,19 @@ export default function LoginPage() {
 
       const res = await fetch(`${BACKEND_URL}/api/web/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: cleanUsername,
+          password,
+        }),
         signal: controller.signal,
       });
 
       clearTimeout(timeout);
 
-      const data = await res.json();
+      const data: LoginResponse = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         setError(data.message || "Login gagal. Periksa username dan password.");
@@ -46,32 +73,50 @@ export default function LoginPage() {
         return;
       }
 
-      const role = data?.role || data?.user?.role || "";
+      const token = data.token || "";
+      const role = data.role || data.user?.role || "";
+      const userName = data.user?.name || data.name || cleanUsername;
 
-      // simpan token + role + nama ke cookie
-      document.cookie = `token=${data.token}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `role=${role}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `user_name=${encodeURIComponent(
-        data?.user?.username || data?.username || data?.user?.name || data?.name || ""
-      )}; path=/; max-age=86400; SameSite=Lax`;
-
-      // redirect berdasarkan role website
-      if (role === "admin") {
-        router.push("/dashboard-admin");
-      } else if (role === "akademik") {
-        router.push("/dashboard-akademik");
-      } else if (role === "dokter") {
-        router.push("/dashboard-dokter");
-      } else {
-        setError("Role tidak dikenali. Hubungi administrator.");
+      if (!token) {
+        setError("Token login tidak ditemukan. Hubungi administrator.");
         setLoading(false);
+        return;
       }
+
+      if (!role) {
+        setError("Role akun tidak ditemukan. Hubungi administrator.");
+        setLoading(false);
+        return;
+      }
+
+      setCookie("token", token);
+      setCookie("role", role);
+      setCookie("user_name", userName);
+
+      if (role === "admin") {
+        router.push("/dashboard-admin?welcome=1");
+        return;
+      }
+
+      if (role === "akademik") {
+        router.push("/dashboard-akademik?welcome=1");
+        return;
+      }
+
+      if (role === "dokter") {
+        router.push("/dashboard-dokter?welcome=1");
+        return;
+      }
+
+      setError("Role tidak dikenali. Hubungi administrator.");
+      setLoading(false);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") {
         setError("Server tidak merespons. Pastikan backend sudah berjalan.");
       } else {
         setError("Terjadi kesalahan jaringan. Coba lagi.");
       }
+
       setLoading(false);
     }
   };
@@ -104,16 +149,18 @@ export default function LoginPage() {
             <Image
               src="/logo.png"
               alt="DipoVerify"
-              width={36}
+              width={50}
               height={36}
               className="object-contain"
-              style={{ width: 36, height: "auto" }}
+              style={{ width: 50, height: "auto" }}
               onError={(e) => {
                 e.currentTarget.style.display = "none";
               }}
             />
           </div>
+
           <h1 className="text-xl font-bold text-gray-900">DipoVerify</h1>
+
           <p className="text-xs text-teal-500 font-medium mt-0.5">
             Website Monitoring - Rekam Data Medis
           </p>
@@ -136,6 +183,7 @@ export default function LoginPage() {
             <label className="text-xs font-semibold text-gray-500 block mb-1.5">
               Username
             </label>
+
             <input
               type="text"
               placeholder="Masukkan username"
@@ -151,6 +199,7 @@ export default function LoginPage() {
             <label className="text-xs font-semibold text-gray-500 block mb-1.5">
               Password
             </label>
+
             <input
               type="password"
               placeholder="Masukkan password"
@@ -184,8 +233,15 @@ export default function LoginPage() {
 
       <style>{`
         @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(24px); }
-          to   { opacity: 1; transform: translateY(0); }
+          from {
+            opacity: 0;
+            transform: translateY(24px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
       `}</style>
     </main>

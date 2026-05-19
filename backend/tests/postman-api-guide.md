@@ -43,7 +43,7 @@ Body `raw JSON`:
 ```json
 {
   "username": "admin",
-  "password": "password"
+  "password": "Demo1234!"
 }
 ```
 
@@ -105,15 +105,15 @@ Ekspektasi: status `201`, surat tersimpan dengan status awal `pending`.
 
 ## 6. Verifikasi Surat dan Submit ke Blockchain
 
-**PATCH** `{{base_url}}/api/web/surat-sakit/{{surat_id}}/verifikasi`
+**PATCH** `{{base_url}}/api/web/surat-sakit/{{surat_id}}/approval-dokter`
 
-Authorization: Bearer `{{token}}`
+Authorization: Bearer token dokter, misalnya `budiman / Demo1234!`
 
 Body `raw JSON`:
 
 ```json
 {
-  "status": "terverifikasi"
+  "status": "disetujui"
 }
 ```
 

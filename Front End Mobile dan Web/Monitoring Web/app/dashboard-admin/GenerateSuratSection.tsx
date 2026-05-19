@@ -6,6 +6,7 @@ import {
   Shield, CheckCircle, Loader2, Database,
   ChevronRight, ClipboardEdit, RefreshCw,
 } from "lucide-react";
+import { useSocket } from "../hooks/useSocket";
 
 const TEAL    = "#4db6ac";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -34,65 +35,10 @@ interface RekamMedisItem {
   dokter_id?: number;
   tipe: "mahasiswa" | "umum";
   surat_id?: string;
-  surat_status?: "pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak";
+  surat_status?: "pending" | "terverifikasi" | "ditolak";
   hash_blockchain?: string;
   verified_at?: string;
   nama_verifikator?: string;
-  tanggal_mulai?: string;
-  tanggal_selesai?: string;
-}
-
-type RekamMedisApiRow = Partial<RekamMedisItem> & {
-  id?: string | number;
-  nama_pasien?: string;
-  name?: string;
-  pasien_id?: string | number;
-  riwayat?: string;
-};
-type SuratDetailApiRow = Partial<RekamMedisItem> & {
-  nama_pasien?: string;
-  tanggal_periksa?: string;
-  hash_blockchain?: string;
-};
-
-const safeText = (value: unknown): string => (value === null || value === undefined ? "" : String(value));
-const displayName = (row: RekamMedisApiRow): string =>
-  safeText(row.nama) || safeText(row.nama_pasien) || safeText(row.name) || "-";
-const formatDateId = (value?: string): string => {
-  if (!value) return "-";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString("id-ID");
-};
-const formatLongDateId = (value?: string): string => {
-  if (!value) return "-";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "-"
-    : date.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-};
-
-function mergeSuratDetailForPrint(rm: RekamMedisItem, surat?: SuratDetailApiRow): RekamMedisItem {
-  if (!surat) return rm;
-
-  return {
-    ...rm,
-    nama: safeText(surat.nama_pasien) || rm.nama,
-    nim: safeText(surat.nim) || rm.nim,
-    alamat: safeText(surat.alamat) || rm.alamat,
-    fakultas: safeText(surat.fakultas) || rm.fakultas,
-    jurusan: safeText(surat.jurusan) || rm.jurusan,
-    tanggal: safeText(surat.tanggal_periksa) || rm.tanggal,
-    keluhan: safeText(surat.keluhan) || rm.keluhan,
-    diagnosa: safeText(surat.diagnosa) || rm.diagnosa,
-    tindakan: safeText(surat.tindakan) || rm.tindakan,
-    catatan: safeText(surat.catatan) || rm.catatan,
-    nama_dokter: safeText(surat.nama_dokter) || rm.nama_dokter,
-    hash_blockchain: safeText(surat.hash_blockchain) || rm.hash_blockchain,
-    verified_at: safeText(surat.verified_at) || rm.verified_at,
-    nama_verifikator: safeText(surat.nama_verifikator) || rm.nama_verifikator,
-    tanggal_mulai: safeText(surat.tanggal_mulai) || rm.tanggal_mulai,
-    tanggal_selesai: safeText(surat.tanggal_selesai) || rm.tanggal_selesai,
-  };
 }
 
 // ── STYLES ────────────────────────────────────────────────────────────────────
@@ -113,26 +59,27 @@ function StatusBadge({ status }: { status?: string }) {
   if (!status || status === "pending") {
     return <span style={{ backgroundColor: "#fef3c7", color: "#b45309", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>Menunggu Verifikasi</span>;
   }
-  if (status === "menunggu_approval_dokter") {
-    return <span style={{ backgroundColor: "#fef3c7", color: "#b45309", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>Menunggu Approval</span>;
-  }
   if (status === "terverifikasi") {
     return <span style={{ backgroundColor: "#d1fae5", color: "#065f46", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>✓ Terverifikasi</span>;
   }
   return <span style={{ backgroundColor: "#fee2e2", color: "#b91c1c", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>Ditolak</span>;
 }
 
+// ── CRYPTO ────────────────────────────────────────────────────────────────────
+async function sha256(message: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 // ── PRINT HTML ────────────────────────────────────────────────────────────────
 function buildPrintHTML(
   rm: RekamMedisItem,
   suratId: string,
-  hashBlockchain: string | undefined,
+  hashBlockchain: string,
   tanggalMulai: string,
   tanggalSelesai: string,
-  qrDataUri?: string,
 ): string {
   const nomorSKS = `SKS/${new Date().getFullYear()}/${suratId.slice(-6).toUpperCase()}`;
-  const isBlockchainLetter = Boolean(hashBlockchain);
   return `<!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"/>
 <title>SKS — ${rm.nama}</title>
@@ -155,8 +102,10 @@ table.data .lbl{width:200px;font-weight:600}
 table.bc-table td{padding:2px 4px;font-size:9pt;vertical-align:top}
 table.bc-table .bc-lbl{width:180px;font-weight:600;color:#333}
 table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-break:break-all}
-.issued-note{margin-top:18px;text-align:right;font-size:10.5pt;color:#333}
-.issued-note .date{font-weight:600}
+.ttd-wrap{display:flex;justify-content:flex-end;margin-top:20px}
+.ttd{text-align:center;min-width:200px}
+.ttd .kota{font-size:11pt;margin-bottom:60px}
+.ttd .nama{font-size:12pt;font-weight:bold;text-decoration:underline}
 .footer{border-top:1px solid #ccc;margin-top:24px;padding-top:8px;text-align:center;font-size:8pt;color:#999}
 @media print{@page{margin:0}body{padding:1.5cm 2cm}}
 </style></head><body>
@@ -173,7 +122,7 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
   ${rm.nim ? `<tr><td class="lbl">NIM</td><td>:</td><td>${rm.nim}</td></tr>` : ""}
   ${rm.fakultas ? `<tr><td class="lbl">Fakultas / Jurusan</td><td>:</td><td>${rm.fakultas} / ${rm.jurusan}</td></tr>` : ""}
   ${rm.alamat ? `<tr><td class="lbl">Alamat</td><td>:</td><td>${rm.alamat}</td></tr>` : ""}
-  <tr><td class="lbl">Tanggal Pemeriksaan</td><td>:</td><td>${formatLongDateId(rm.tanggal)}</td></tr>
+  <tr><td class="lbl">Tanggal Pemeriksaan</td><td>:</td><td>${new Date(rm.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</td></tr>
   <tr><td class="lbl">Dokter Pemeriksa</td><td>:</td><td>${rm.nama_dokter || "-"}</td></tr>
 </table>
 <div class="section-title">Hasil Pemeriksaan</div>
@@ -182,30 +131,25 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
   <tr><td class="lbl">Diagnosa</td><td>:</td><td>${rm.diagnosa || "-"}</td></tr>
   <tr><td class="lbl">Tindakan</td><td>:</td><td>${rm.tindakan || "-"}</td></tr>
   <tr><td class="lbl">Catatan</td><td>:</td><td>${rm.catatan || "-"}</td></tr>
-  <tr><td class="lbl">Istirahat Mulai</td><td>:</td><td>${formatDateId(tanggalMulai || rm.tanggal_mulai)}</td></tr>
-  <tr><td class="lbl">Istirahat Selesai</td><td>:</td><td>${formatDateId(tanggalSelesai || rm.tanggal_selesai)}</td></tr>
+  <tr><td class="lbl">Istirahat Mulai</td><td>:</td><td>${new Date(tanggalMulai).toLocaleDateString("id-ID")}</td></tr>
+  <tr><td class="lbl">Istirahat Selesai</td><td>:</td><td>${new Date(tanggalSelesai).toLocaleDateString("id-ID")}</td></tr>
 </table>
-<div class="issued-note">
-  <div>Semarang, <span class="date">${formatLongDateId(rm.verified_at || new Date().toISOString())}</span></div>
-  <div>Dokumen diterbitkan dan diverifikasi secara digital melalui DipoVerify.</div>
+<div class="ttd-wrap">
+  <div class="ttd">
+    <p class="kota">Semarang, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
+    <p class="nama">${rm.nama_verifikator || rm.nama_dokter || "Dokter Pemeriksa"}</p>
+    <p style="font-size:10pt;color:#555">Dokter Pemeriksa</p>
+  </div>
 </div>
 <div class="bc-box">
-  <div style="display:flex;align-items:flex-start;gap:20px">
-    <div style="flex:1">
-      <div class="bc-title">${isBlockchainLetter ? "✅ TERVERIFIKASI — Hyperledger Fabric" : "✅ TERVERIFIKASI OLEH DOKTER"}</div>
-      <table class="bc-table">
-        <tr><td class="bc-lbl">Nomor SKS</td><td>:</td><td>${nomorSKS}</td></tr>
-        ${isBlockchainLetter ? `<tr><td class="bc-lbl">Document Hash (SHA-256)</td><td>:</td><td class="mono">${hashBlockchain}</td></tr>` : ""}
-        <tr><td class="bc-lbl">Tipe Pasien</td><td>:</td><td>${rm.tipe === "mahasiswa" ? "Mahasiswa" : "Non Mahasiswa"}</td></tr>
-        <tr><td class="bc-lbl">Diverifikasi oleh</td><td>:</td><td>${rm.nama_verifikator || "-"}</td></tr>
-        <tr><td class="bc-lbl">Waktu Verifikasi</td><td>:</td><td>${rm.verified_at ? new Date(rm.verified_at).toLocaleString("id-ID") : "-"}</td></tr>
-      </table>
-    </div>
-    ${qrDataUri ? `<div style="text-align:center;flex-shrink:0">
-      <img src="${qrDataUri}" style="width:110px;height:110px;display:block" />
-      <p style="font-size:8pt;color:#555;margin-top:4px">Scan untuk verifikasi</p>
-    </div>` : ""}
-  </div>
+  <div class="bc-title">✅ TERVERIFIKASI — Hyperledger Fabric</div>
+  <table class="bc-table">
+    <tr><td class="bc-lbl">Nomor SKS</td><td>:</td><td>${nomorSKS}</td></tr>
+    <tr><td class="bc-lbl">Document Hash (SHA-256)</td><td>:</td><td class="mono">${hashBlockchain}</td></tr>
+    <tr><td class="bc-lbl">Tipe Pasien</td><td>:</td><td>${rm.tipe === "mahasiswa" ? "Mahasiswa" : "Non Mahasiswa"}</td></tr>
+    <tr><td class="bc-lbl">Diverifikasi oleh</td><td>:</td><td>${rm.nama_verifikator || "-"}</td></tr>
+    <tr><td class="bc-lbl">Waktu Verifikasi</td><td>:</td><td>${rm.verified_at ? new Date(rm.verified_at).toLocaleString("id-ID") : "-"}</td></tr>
+  </table>
 </div>
 <div class="footer">Dokumen diterbitkan oleh Klinik Universitas Diponegoro — DipoVerify • ${nomorSKS}</div>
 <script>window.onload=function(){window.print();}<\/script>
@@ -219,53 +163,6 @@ function openPrint(html: string) {
   w.document.close();
 }
 
-async function handlePrint(
-  rm: RekamMedisItem,
-  suratId: string,
-  hashBlockchain: string | undefined,
-  tanggalMulai: string,
-  tanggalSelesai: string,
-) {
-  let qrDataUri: string | undefined;
-  let printRm = rm;
-  let finalHash = hashBlockchain || rm.hash_blockchain;
-  let finalTanggalMulai = tanggalMulai || rm.tanggal_mulai || "";
-  let finalTanggalSelesai = tanggalSelesai || rm.tanggal_selesai || "";
-
-  try {
-    const detailEndpoint = rm.tipe === "umum"
-      ? `${API_URL}/api/web/surat-sakit-umum/${suratId}`
-      : `${API_URL}/api/web/surat-sakit/${suratId}`;
-    const detailRes = await fetch(detailEndpoint, {
-      headers: { Authorization: `Bearer ${getToken()}` },
-    });
-    const detailJson = await detailRes.json();
-    if (detailRes.ok && detailJson.success) {
-      const surat = detailJson.data as SuratDetailApiRow;
-      printRm = mergeSuratDetailForPrint(rm, surat);
-      finalHash = safeText(surat.hash_blockchain) || finalHash;
-      finalTanggalMulai = safeText(surat.tanggal_mulai) || finalTanggalMulai;
-      finalTanggalSelesai = safeText(surat.tanggal_selesai) || finalTanggalSelesai;
-    }
-  } catch {
-    // Detail gagal diambil: tetap cetak memakai data yang sudah ada di tabel.
-  }
-
-  if (finalHash) {
-    try {
-      const qrEndpoint = rm.tipe === "umum"
-        ? `${API_URL}/api/web/surat-sakit-umum/${suratId}/qrcode`
-        : `${API_URL}/api/web/surat-sakit/${suratId}/qrcode`;
-      const res = await fetch(qrEndpoint, {
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      const json = await res.json();
-      if (res.ok && json.data?.qrcode) qrDataUri = json.data.qrcode;
-    } catch { /* QR gagal — cetak tanpa QR */ }
-  }
-  openPrint(buildPrintHTML(printRm, suratId, finalHash, finalTanggalMulai, finalTanggalSelesai, qrDataUri));
-}
-
 // ── MODAL GENERATE SKS ────────────────────────────────────────────────────────
 function ModalGenerateSKS({
   rm, onClose, onDone,
@@ -275,13 +172,13 @@ function ModalGenerateSKS({
   onDone: () => void;
 }) {
   type Step = "form" | "saving" | "waiting" | "done";
-  const [step,           setStep]           = useState<Step>(rm.surat_id ? "waiting" : "form");
+  const [step,           setStep]           = useState<Step>("form");
   const [tanggalMulai,   setTanggalMulai]   = useState("");
   const [tanggalSelesai, setTanggalSelesai] = useState("");
   const [keterangan,     setKeterangan]     = useState("");
-  const [suratId,        setSuratId]        = useState(rm.surat_id || "");
-  const [hashBc,         setHashBc]         = useState(rm.hash_blockchain || "");
-  const [suratStatus,    setSuratStatus]    = useState<"pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak">(rm.surat_status || "pending");
+  const [suratId,        setSuratId]        = useState("");
+  const [hashBc,         setHashBc]         = useState("");
+  const [suratStatus,    setSuratStatus]    = useState<"pending" | "terverifikasi" | "ditolak">("pending");
   const [error,          setError]          = useState("");
   const [checking,       setChecking]       = useState(false);
 
@@ -290,6 +187,9 @@ function ModalGenerateSKS({
   const endpointById  = (id: string) => rm.tipe === "umum"
     ? `${API_URL}/api/web/surat-sakit-umum/${id}`
     : `${API_URL}/api/web/surat-sakit/${id}`;
+  const endpointVerif = (id: string) => rm.tipe === "umum"
+    ? `${API_URL}/api/web/surat-sakit-umum/${id}/verifikasi`
+    : `${API_URL}/api/web/surat-sakit/${id}/verifikasi`;
 
   // Step 1: Buat surat sakit
   const handleBuat = async () => {
@@ -308,8 +208,6 @@ function ModalGenerateSKS({
       const data = await res.json();
       if (res.ok && data.success) {
         setSuratId(data.data.id);
-        setSuratStatus(data.data.status || "pending");
-        setHashBc(data.data.hash_blockchain || "");
         setStep("waiting");
       } else {
         setError(data.message || "Gagal membuat surat sakit");
@@ -336,18 +234,30 @@ function ModalGenerateSKS({
     finally { setChecking(false); }
   };
 
-  // Step 3: Cetak PDF — gunakan hash_blockchain dari server (di-set saat handleCekStatus)
-  const handleGenerate = () => {
-    if (suratStatus !== "terverifikasi") {
-      setError("Surat belum disetujui dokter. Cetak PDF tidak tersedia.");
-      return;
+  // Step 3: Generate hash
+  const handleGenerate = async () => {
+    setStep("saving");
+    try {
+      const content = JSON.stringify({
+        suratId, nama: rm.nama, diagnosa: rm.diagnosa,
+        keluhan: rm.keluhan, tanggalMulai, tanggalSelesai,
+        dokter: rm.nama_dokter, tanggal: rm.tanggal,
+      });
+      const hash = await sha256(content);
+      setHashBc(hash);
+
+      await fetch(endpointVerif(suratId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ status: "terverifikasi", hash_blockchain: hash }),
+      });
+
+      setStep("done");
+      onDone();
+    } catch {
+      setError("Gagal generate hash");
+      setStep("waiting");
     }
-    if (!hashBc) {
-      setError("Surat belum memiliki hash blockchain. Klik Cek Status lagi setelah approval dokter selesai.");
-      return;
-    }
-    setStep("done");
-    onDone();
   };
 
   return (
@@ -409,7 +319,7 @@ function ModalGenerateSKS({
             )}
 
             <div style={{ backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "10px 14px", marginBottom: 18, fontSize: 12, color: "#1e40af" }}>
-              Surat akan dibuat dengan status <strong>Menunggu Verifikasi</strong>. Dokter harus menyetujui sebelum surat dapat dicetak.
+              ℹ️ Surat akan dibuat dengan status <strong>Menunggu Verifikasi</strong>. Dokter harus menyetujui sebelum surat dapat dicetak.
             </div>
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -493,9 +403,7 @@ function ModalGenerateSKS({
                 <CheckCircle size={28} color="#059669" />
               </div>
               <div style={{ fontWeight: 700, fontSize: 17, color: "#111" }}>Surat Berhasil Dibuat!</div>
-              <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
-                Surat telah diverifikasi dan hash disimpan
-              </div>
+              <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>Surat telah diverifikasi dan hash disimpan</div>
             </div>
 
             <div style={{ backgroundColor: "#f0fdfc", border: "1px solid #99f6e4", borderRadius: 10, padding: "14px 18px", marginBottom: 20 }}>
@@ -507,7 +415,7 @@ function ModalGenerateSKS({
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={onClose} style={{ padding: "9px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: "1px solid #d0d0d0", backgroundColor: "#fff", color: "#555" }}>Tutup</button>
-              <button onClick={() => handlePrint(rm, suratId, hashBc, tanggalMulai, tanggalSelesai)}
+              <button onClick={() => openPrint(buildPrintHTML(rm, suratId, hashBc, tanggalMulai, tanggalSelesai))}
                 style={{ backgroundColor: TEAL, color: "#fff", border: "none", borderRadius: 8, padding: "9px 24px", fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
                 <FileDown size={15} /> Cetak PDF
               </button>
@@ -544,71 +452,40 @@ export default function GenerateSuratSection() {
       ]);
 
       // Map surat mahasiswa (by rekam_medis_id)
-      const suratMapMhs: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string; tanggal_mulai?: string; tanggal_selesai?: string }> = {};
+      const suratMapMhs: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string }> = {};
       for (const s of (dataSurat.data ?? [])) {
-        if (s.rekam_medis_id && !suratMapMhs[s.rekam_medis_id]) suratMapMhs[s.rekam_medis_id] = {
+        if (s.rekam_medis_id) suratMapMhs[s.rekam_medis_id] = {
           id: s.id, status: s.status, hash_blockchain: s.hash_blockchain,
           verified_at: s.verified_at, nama_verifikator: s.nama_verifikator,
-          tanggal_mulai: s.tanggal_mulai, tanggal_selesai: s.tanggal_selesai,
         };
       }
 
       // Map surat umum (by rekam_medis_id)
-      const suratMapUmum: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string; tanggal_mulai?: string; tanggal_selesai?: string }> = {};
+      const suratMapUmum: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string }> = {};
       for (const s of (dataSuratUmum.data ?? [])) {
-        if (s.rekam_medis_id && !suratMapUmum[s.rekam_medis_id]) suratMapUmum[s.rekam_medis_id] = {
+        if (s.rekam_medis_id) suratMapUmum[s.rekam_medis_id] = {
           id: s.id, status: s.status, hash_blockchain: s.hash_blockchain,
           verified_at: s.verified_at, nama_verifikator: s.nama_verifikator,
-          tanggal_mulai: s.tanggal_mulai, tanggal_selesai: s.tanggal_selesai,
         };
       }
 
-      const mhsRows: RekamMedisItem[] = (dataMhs.data ?? []).map((r: RekamMedisApiRow) => {
-        const id = safeText(r.id);
-        const surat = suratMapMhs[id];
-        return {
-          ...(r as RekamMedisItem),
-          id,
-          nama: displayName(r),
-          keluhan: safeText(r.keluhan),
-          diagnosa: safeText(r.diagnosa),
-          tindakan: safeText(r.tindakan),
-          catatan: safeText(r.catatan),
-          tanggal: safeText(r.tanggal),
-          tipe: "mahasiswa" as const,
-          surat_id: surat?.id,
-          surat_status: surat?.status as "pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak" | undefined,
-          hash_blockchain: surat?.hash_blockchain,
-          verified_at: surat?.verified_at,
-          nama_verifikator: surat?.nama_verifikator,
-          tanggal_mulai: surat?.tanggal_mulai,
-          tanggal_selesai: surat?.tanggal_selesai,
-        };
-      });
+      const mhsRows: RekamMedisItem[] = (dataMhs.data ?? []).map((r: RekamMedisItem) => ({
+        ...r, tipe: "mahasiswa" as const,
+        surat_id:         suratMapMhs[r.id]?.id,
+        surat_status:     suratMapMhs[r.id]?.status as "pending" | "terverifikasi" | "ditolak" | undefined,
+        hash_blockchain:  suratMapMhs[r.id]?.hash_blockchain,
+        verified_at:      suratMapMhs[r.id]?.verified_at,
+        nama_verifikator: suratMapMhs[r.id]?.nama_verifikator,
+      }));
 
-      const umumRows: RekamMedisItem[] = (dataUmum.data ?? []).map((r: RekamMedisApiRow) => {
-        const id = safeText(r.id || r.pasien_id);
-        const surat = suratMapUmum[id];
-        return {
-          ...(r as RekamMedisItem),
-          id,
-          pasien_umum_id: Number(r.pasien_umum_id || r.pasien_id || r.id) || undefined,
-          nama: displayName(r),
-          keluhan: safeText(r.keluhan),
-          diagnosa: safeText(r.diagnosa || r.riwayat),
-          tindakan: safeText(r.tindakan),
-          catatan: safeText(r.catatan),
-          tanggal: safeText(r.tanggal),
-          tipe: "umum" as const,
-          surat_id: surat?.id,
-          surat_status: surat?.status as "pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak" | undefined,
-          hash_blockchain: surat?.hash_blockchain,
-          verified_at: surat?.verified_at,
-          nama_verifikator: surat?.nama_verifikator,
-          tanggal_mulai: surat?.tanggal_mulai,
-          tanggal_selesai: surat?.tanggal_selesai,
-        };
-      });
+      const umumRows: RekamMedisItem[] = (dataUmum.data ?? []).map((r: RekamMedisItem) => ({
+        ...r, tipe: "umum" as const,
+        surat_id:         suratMapUmum[r.id]?.id,
+        surat_status:     suratMapUmum[r.id]?.status as "pending" | "terverifikasi" | "ditolak" | undefined,
+        hash_blockchain:  suratMapUmum[r.id]?.hash_blockchain,
+        verified_at:      suratMapUmum[r.id]?.verified_at,
+        nama_verifikator: suratMapUmum[r.id]?.nama_verifikator,
+      }));
 
       setRekamMedisList([...mhsRows, ...umumRows]);
     } catch (err) {
@@ -620,9 +497,14 @@ export default function GenerateSuratSection() {
 
   useEffect(() => { fetchAll(); }, []);
 
-  const query = search.toLowerCase();
-  const filteredMhs  = rekamMedisList.filter((r) => r.tipe === "mahasiswa" && (safeText(r.nama).toLowerCase().includes(query) || safeText(r.nim).toLowerCase().includes(query)));
-  const filteredUmum = rekamMedisList.filter((r) => r.tipe === "umum" && safeText(r.nama).toLowerCase().includes(query));
+  useSocket({
+    "rekam_medis:baru": fetchAll,
+    "surat_sakit:baru": fetchAll,
+    "surat_sakit:update": fetchAll,
+  });
+
+  const filteredMhs  = rekamMedisList.filter((r) => r.tipe === "mahasiswa" && (r.nama.toLowerCase().includes(search.toLowerCase()) || (r.nim || "").includes(search)));
+  const filteredUmum = rekamMedisList.filter((r) => r.tipe === "umum" && r.nama.toLowerCase().includes(search.toLowerCase()));
   const activeList   = activeTab === "mahasiswa" ? filteredMhs : filteredUmum;
 
   return (
@@ -663,9 +545,6 @@ export default function GenerateSuratSection() {
         <div style={{ display: "flex", gap: 8 }}>
           <input placeholder="Cari nama / NIM..." value={search} onChange={(e) => setSearch(e.target.value)}
             style={{ padding: "8px 14px", border: "1px solid #d0d0d0", borderRadius: 8, fontSize: 13, outline: "none", width: 200 }} />
-          <button onClick={fetchAll} style={{ padding: "8px 12px", border: "1px solid #d0d0d0", borderRadius: 8, backgroundColor: "#fff", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-            <RefreshCw size={14} /> Refresh
-          </button>
         </div>
       </div>
 
@@ -702,14 +581,14 @@ export default function GenerateSuratSection() {
                     <td style={{ padding: "12px 16px", color: "#555" }}>{rm.alamat || "-"}</td>
                   )}
                   <td style={{ padding: "12px 16px", color: "#555", whiteSpace: "nowrap" }}>
-                    {rm.tanggal ? new Date(rm.tanggal).toLocaleDateString("id-ID") : "-"}
+                    {new Date(rm.tanggal).toLocaleDateString("id-ID")}
                   </td>
                   <td style={{ padding: "12px 16px", color: "#555", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rm.diagnosa || "-"}</td>
                   <td style={{ padding: "12px 16px", color: "#555" }}>{rm.nama_dokter || "-"}</td>
                   <td style={{ padding: "12px 16px" }}><StatusBadge status={rm.surat_status} /></td>
                   <td style={{ padding: "12px 16px" }}>
                     {rm.surat_status === "terverifikasi" ? (
-                      <button onClick={() => handlePrint(rm, rm.surat_id!, rm.hash_blockchain, rm.tanggal_mulai || "", rm.tanggal_selesai || "")}
+                      <button onClick={() => openPrint(buildPrintHTML(rm, rm.surat_id!, rm.hash_blockchain!, "", ""))}
                         style={{ display: "inline-flex", alignItems: "center", gap: 5, backgroundColor: "#d1fae5", color: "#065f46", border: "1px solid #bbf7d0", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         <Eye size={13} /> Lihat PDF
                       </button>
@@ -731,7 +610,7 @@ export default function GenerateSuratSection() {
         <ModalGenerateSKS
           rm={selectedRm}
           onClose={() => setSelectedRm(null)}
-          onDone={fetchAll}
+          onDone={() => { setSelectedRm(null); fetchAll(); }}
         />
       )}
     </div>

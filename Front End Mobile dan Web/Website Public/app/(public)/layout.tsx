@@ -1,5 +1,6 @@
 // app/(public)/layout.tsx
 import Link from "next/link"
+import { Button } from "@/components/ui/button"
 import Image from "next/image"
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
@@ -12,11 +13,11 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <Image
               src="/logo.png"
               alt="DipoVerify Logo"
-              width={40}
+              width={56}
               height={40}
               priority
               className="rounded-sm"
-              style={{ width: 40, height: "auto" }}
+              style={{ width: 56, height: "auto" }}
             />
             <span className="text-lg font-semibold">DipoVerify</span>
           </Link>
@@ -45,10 +46,10 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
                 <Image
                   src="/logo.png"
                   alt="DipoVerify Logo"
-                  width={40}
+                  width={56}
                   height={40}
                   className="rounded-sm"
-                  style={{ width: 40, height: "auto" }}
+                  style={{ width: 56, height: "auto" }}
                 />
                 <span className="text-lg font-semibold">DipoVerify</span>
               </div>

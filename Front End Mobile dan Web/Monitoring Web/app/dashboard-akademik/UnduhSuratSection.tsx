@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Eye, RefreshCw, Loader2, Search, FileText, GraduationCap } from "lucide-react";
+import { useSocket } from "../hooks/useSocket";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TEAL = "#4db6ac";
@@ -314,6 +315,21 @@ export default function UnduhSuratSection() {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  useSocket({
+    "rekam_medis:baru": () => {
+      console.log("[UnduhSuratSection] rekam_medis:baru");
+      fetchAll();
+    },
+    "surat_sakit:baru": () => {
+      console.log("[UnduhSuratSection] surat_sakit:baru");
+      fetchAll();
+    },
+    "surat_sakit:update": () => {
+      console.log("[UnduhSuratSection] surat_sakit:update");
+      fetchAll();
+    },
+  });
 
   const filteredData = useMemo(() => {
     const keyword = search.trim().toLowerCase();

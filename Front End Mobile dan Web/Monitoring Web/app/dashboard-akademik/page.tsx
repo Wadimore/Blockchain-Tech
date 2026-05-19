@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { LayoutDashboard, Users, Download, ClipboardList } from "lucide-react";
 import DataMahasiswaAkademikSection from "./DataMahasiswaAkademikSection";
 import UnduhSuratSection from "./UnduhSuratSection";
-import {
-  formatRoleLabel,
-  getInitials,
-  getProfileDisplayName,
-  mapUserProfile,
-  persistDisplayNameCookie,
-} from "@/lib/userProfile";
+import WelcomeToast from "../components/WelcomeToast";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -61,9 +55,8 @@ export default function DashboardAkademikPage() {
   const router = useRouter();
 
   const [active, setActive] = useState("dashboard");
-  const [namaUser, setNamaUser] = useState("akademik");
+  const [namaUser, setNamaUser] = useState("Akademik");
   const [inisial, setInisial] = useState("AK");
-  const [roleLabel, setRoleLabel] = useState("akademik");
   const [photoUrl, setPhotoUrl] = useState("");
 
   const [filterStats, setFilterStats] = useState("Semua");
@@ -119,15 +112,28 @@ export default function DashboardAkademikPage() {
         }
 
         const profileData = await profileRes.json().catch(() => null);
+        const profile = profileData?.data || profileData;
 
-        if (profileRes.ok && profileData) {
-          const profile = mapUserProfile(profileData, "akademik", BACKEND_URL);
-          const finalName = getProfileDisplayName(profile, "akademik");
+        if (profileRes.ok && profile) {
+          const finalName = profile.name || "Akademik";
           setNamaUser(finalName);
-          setInisial(getInitials(finalName, "AK"));
-          setRoleLabel(formatRoleLabel(profile.role, "akademik"));
-          setPhotoUrl(profile.photo);
-          persistDisplayNameCookie(profile, "akademik");
+
+          const parts = finalName.trim().split(" ");
+          const initName =
+            parts.length >= 2
+              ? parts[0][0] + parts[1][0]
+              : parts[0]?.substring(0, 2) || "AK";
+
+          setInisial(initName.toUpperCase());
+
+          const rawPhoto = profile.photoUrl || profile.photo || "";
+          if (rawPhoto) {
+            const normalized =
+              rawPhoto.startsWith("http://") || rawPhoto.startsWith("https://")
+                ? rawPhoto
+                : `${BACKEND_URL.replace(/\/+$/, "")}/${String(rawPhoto).replace(/^\/+/, "")}`;
+            setPhotoUrl(normalized);
+          }
         }
 
         const mahasiswaData = await mahasiswaRes.json().catch(() => null);
@@ -199,6 +205,10 @@ export default function DashboardAkademikPage() {
         fontFamily: "system-ui, sans-serif",
       }}
     >
+      <Suspense fallback={null}>
+        <WelcomeToast role="akademik" />
+      </Suspense>
+
       <header
         style={{
           display: "flex",
@@ -216,9 +226,9 @@ export default function DashboardAkademikPage() {
           <Image
             src="/logo.png"
             alt="DipoVerify Logo"
-            width={48}
+            width={67}
             height={48}
-            style={{ width: 48, height: "auto", objectFit: "contain" }}
+            style={{ objectFit: "contain" }}
           />
           <div>
             <div style={{ fontWeight: 700, fontSize: 18, color: "#111" }}>
@@ -285,7 +295,7 @@ export default function DashboardAkademikPage() {
             >
               {namaUser}
             </div>
-            <div style={{ fontSize: 12, color: "#888", textTransform: "capitalize" }}>{roleLabel}</div>
+            <div style={{ fontSize: 12, color: "#888" }}>Akademik</div>
           </div>
         </button>
       </header>

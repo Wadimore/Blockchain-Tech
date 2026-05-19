@@ -5,6 +5,26 @@ require('dotenv').config({ path: require('path').join(__dirname, '../../.env') }
 const { createSuite, assert, assertEqual } = require('../helpers/runner');
 const http = require('../helpers/http');
 
+function dateOffset(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+async function getDokterToken(ctx, base) {
+  if (ctx.dokterToken) return ctx.dokterToken;
+
+  const username = process.env.TEST_DOKTER_USERNAME || 'budiman';
+  const password = process.env.TEST_DOKTER_PASSWORD || process.env.TEST_ADMIN_PASSWORD || 'Demo1234!';
+
+  try {
+    ctx.dokterToken = await http.login(username, password, base);
+    return ctx.dokterToken;
+  } catch (err) {
+    throw new Error(`Token dokter tidak tersedia (${username}): ${err.message}`);
+  }
+}
+
 function getActiveSuratId(ctx) {
   return ctx.qrActiveSuratId || ctx.activeSuratId || ctx.verifiedSuratId || ctx.chainSuratId;
 }
@@ -28,8 +48,8 @@ async function createVerifiedDbSurat(ctx, base) {
 
   const createRes = await http.post('/api/web/surat-sakit', {
     user_id: mhsList[0].id,
-    tanggal_mulai: '2026-04-24',
-    tanggal_selesai: '2026-04-25',
+    tanggal_mulai: dateOffset(1),
+    tanggal_selesai: dateOffset(3),
     keterangan: 'Surat test QR publik — fixture bersih',
   }, ctx.token, base);
 
@@ -41,7 +61,13 @@ async function createVerifiedDbSurat(ctx, base) {
   const id = createRes.body?.data?.id || createRes.body?.id;
   assert(id, 'Fixture QR tidak mengembalikan ID surat');
 
-  const verifyRes = await http.patch(`/api/web/surat-sakit/${id}/verifikasi`, {}, ctx.token, base);
+  const dokterToken = await getDokterToken(ctx, base);
+  const verifyRes = await http.patch(
+    `/api/web/surat-sakit/${id}/approval-dokter`,
+    { status: 'disetujui' },
+    dokterToken,
+    base
+  );
   assert(
     verifyRes.status === 200 || verifyRes.status === 201,
     `Gagal verifikasi fixture QR (${verifyRes.status}): ${JSON.stringify(verifyRes.body).slice(0, 100)}`

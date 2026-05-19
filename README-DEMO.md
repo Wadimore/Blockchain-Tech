@@ -10,8 +10,8 @@ Contoh format IP lokal:
 
 ```text
 Backend: http://<IP-LOKAL>:3001
-Monitoring Web: http://<IP-LOKAL>:3002
-Website Public: http://<IP-LOKAL>:3003
+Website Public: http://<IP-LOKAL>:3002
+Monitoring Web: http://<IP-LOKAL>:3003
 Mobile API: http://<IP-LOKAL>:3001/api
 ```
 
@@ -24,10 +24,11 @@ PUBLIC_WEB_URL=http://<IP-LOKAL>:3002
 SERVER_IP=<IP-LOKAL>
 CORS_ORIGIN=http://localhost:3002,http://<IP-LOKAL>:3002,http://localhost:3003,http://<IP-LOKAL>:3003,http://<IP-LOKAL>:8081
 
-# Front End Mobile dan Web/Monitoring Web/.env.local
-NEXT_PUBLIC_API_URL=http://<IP-LOKAL>:3001
-
 # Front End Mobile dan Web/Website Public/.env.local
+NEXT_PUBLIC_API_URL=http://<IP-LOKAL>:3001
+API_URL=http://<IP-LOKAL>:3001
+
+# Front End Mobile dan Web/Monitoring Web/.env.local
 NEXT_PUBLIC_API_URL=http://<IP-LOKAL>:3001
 API_URL=http://<IP-LOKAL>:3001
 
@@ -104,10 +105,10 @@ curl http://localhost:3001/api/health
 npm run test:workflow
 ```
 
-### 3. Monitoring Web
+### 3. Website Public
 
 ```bash
-cd "Front End Mobile dan Web/Monitoring Web"
+cd "Front End Mobile dan Web/Website Public"
 npm install
 cp .env.local.example .env.local
 npm run dev -- --hostname 0.0.0.0 --port 3002
@@ -120,20 +121,27 @@ http://localhost:3002
 http://<IP-LOKAL>:3002
 ```
 
-Halaman verify publik:
+Halaman verify publik dari QR memakai base URL website public:
 
 ```text
 http://<IP-LOKAL>:3002/verify/<id-surat>?tipe=mahasiswa
 http://<IP-LOKAL>:3002/verify/<id-surat>?tipe=umum
 ```
 
-### 4. Website Public Opsional
+### 4. Monitoring Web
 
 ```bash
-cd "Front End Mobile dan Web/Website Public"
+cd "Front End Mobile dan Web/Monitoring Web"
 npm install
 cp .env.local.example .env.local
 npm run dev -- --hostname 0.0.0.0 --port 3003
+```
+
+Akses dashboard:
+
+```text
+http://localhost:3003
+http://<IP-LOKAL>:3003
 ```
 
 ### 5. Mobile Expo
@@ -238,7 +246,7 @@ Jalankan dari folder `backend/`:
 
 | Masalah | Solusi |
 |---------|--------|
-| Port 3001/3002 dipakai | `fuser -k 3001/tcp` atau `fuser -k 3002/tcp` |
+| Port 3001/3002/3003 dipakai | `fuser -k 3001/tcp`, `fuser -k 3002/tcp`, atau `fuser -k 3003/tcp` |
 | Login web dari IP gagal | Tambahkan origin ke `CORS_ORIGIN`, lalu restart backend |
 | QR dari HP error | Pastikan backend dan web dapat diakses dari IP lokal |
 | Mobile tidak connect | Pastikan `EXPO_PUBLIC_API_URL` memakai IP lokal, bukan localhost |

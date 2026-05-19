@@ -21,7 +21,7 @@ export function middleware(request: NextRequest) {
       if (role === 'academic' && request.nextUrl.pathname.startsWith('/(admin)')) {
         return NextResponse.redirect(new URL('/dashboard', request.url));
       }
-    } catch {
+    } catch (error) {
       return NextResponse.redirect(new URL('/login', request.url));
     }
   }

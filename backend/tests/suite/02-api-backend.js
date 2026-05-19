@@ -5,6 +5,26 @@ require('dotenv').config({ path: require('path').join(__dirname, '../../.env') }
 const { createSuite, assert, assertEqual } = require('../helpers/runner');
 const http = require('../helpers/http');
 
+function dateOffset(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+async function getDokterToken(ctx, base) {
+  if (ctx.dokterToken) return ctx.dokterToken;
+
+  const username = process.env.TEST_DOKTER_USERNAME || 'budiman';
+  const password = process.env.TEST_DOKTER_PASSWORD || process.env.TEST_ADMIN_PASSWORD || 'Demo1234!';
+
+  try {
+    ctx.dokterToken = await http.login(username, password, base);
+    return ctx.dokterToken;
+  } catch (err) {
+    throw new Error(`Token dokter tidak tersedia (${username}): ${err.message}`);
+  }
+}
+
 module.exports = async function run(ctx) {
   const S = createSuite('B. Pengujian API Backend — Blockchain');
 
@@ -38,8 +58,8 @@ module.exports = async function run(ctx) {
     // Buat surat sakit pending via API
     const createRes = await http.post('/api/web/surat-sakit', {
       user_id:         userId,
-      tanggal_mulai:   '2026-04-24',
-      tanggal_selesai: '2026-04-25',
+      tanggal_mulai:   dateOffset(1),
+      tanggal_selesai: dateOffset(3),
       keterangan:      'Surat test API-BC — pengujian otomatis',
     }, token, base);
 
@@ -56,19 +76,26 @@ module.exports = async function run(ctx) {
 
   // ── API-BC-01 ──────────────────────────────────────────────────────────────
   await S.test('API-BC-01', 'Approve surat sakit → sinkron DB + blockchain', {
-    fungsi:   'PATCH /api/web/surat-sakit/:id/verifikasi',
-    peran:    'admin / akademik',
-    skenario: 'Admin verifikasi surat pending; backend buat hash dan submit ke ledger',
+    fungsi:   'PATCH /api/web/surat-sakit/:id/approval-dokter',
+    peran:    'dokter',
+    skenario: 'Dokter approve surat pending; backend buat hash dan submit ke ledger',
     harapan:  'DB status=terverifikasi, hash_blockchain terisi, ledger menyimpan aset',
   }, async () => {
     if (setupError) throw new Error(`Setup gagal: ${setupError}`);
     assert(testSuratId, 'Surat test harus berhasil dibuat');
-    const res = await http.patch(`/api/web/surat-sakit/${testSuratId}/verifikasi`, {}, token, base);
+    const dokterToken = await getDokterToken(ctx, base);
+    const res = await http.patch(
+      `/api/web/surat-sakit/${testSuratId}/approval-dokter`,
+      { status: 'disetujui' },
+      dokterToken,
+      base
+    );
     assert(
       res.status === 200 || res.status === 201,
       `Status harus 200/201, got ${res.status}: ${JSON.stringify(res.body).slice(0,100)}`
     );
     assert(res.body?.success !== false, 'Response harus success');
+    assert(res.body?.data?.hash_blockchain, 'Response harus mengembalikan hash_blockchain');
     // Simpan untuk test berikutnya
     ctx.verifiedSuratId = testSuratId;
     ctx.verifiedSuratHash = res.body?.data?.hash_blockchain || null;
@@ -101,8 +128,8 @@ module.exports = async function run(ctx) {
     skenario: 'GET data surat dari ledger, bandingkan dengan harapan backend',
     harapan:  'State ledger identik dengan yang diharapkan (id, status, hash)',
   }, async () => {
-    const id = ctx.chainSuratId;
-    assert(id, 'ctx.chainSuratId belum ada — pastikan CC-SS-01 sukses');
+    const id = ctx.chainSuratId || ctx.verifiedSuratId;
+    assert(id, 'Butuh ID surat yang sudah ada di blockchain (CC-SS-01 atau API-BC-01)');
     const res = await http.get(`/api/blockchain/data/${id}`, token, base);
     assert(res.status === 200, `Status harus 200, got ${res.status}`);
     assert(res.body?.data || res.body?.suratId, 'Response harus ada data blockchain');
@@ -115,7 +142,7 @@ module.exports = async function run(ctx) {
     skenario: 'GET history surat setelah issue dan revoke — minimal 2 event',
     harapan:  'Array history muncul, setelah issue+revoke minimal 2 entry',
   }, async () => {
-    const id = ctx.revokedSuratId || ctx.chainSuratId;
+    const id = ctx.revokedSuratId || ctx.chainSuratId || ctx.verifiedSuratId;
     assert(id, 'Butuh ID surat yang sudah ada di blockchain');
     const res = await http.get(`/api/blockchain/history/${id}`, token, base);
     assert(res.status === 200, `Status harus 200, got ${res.status}`);
@@ -132,15 +159,19 @@ module.exports = async function run(ctx) {
     skenario: 'Admin revoke surat aktif di blockchain; cek DB dan ledger sinkron',
     harapan:  'Ledger status=REVOKED, DB status dicabut, alasan revoke sinkron',
   }, async () => {
-    // Gunakan surat dari CC-SS-01 yang masih ACTIVE di blockchain
-    const id = ctx.chainSuratId;
-    assert(id, 'ctx.chainSuratId belum ada — pastikan CC-SS-01 sukses');
+    // Gunakan surat dari chaincode suite jika ada; jika suite API jalan sendiri,
+    // gunakan surat DB-backed yang baru di-approve pada API-BC-01.
+    const id = ctx.chainSuratId || ctx.verifiedSuratId;
+    const hash = ctx.chainSuratHash || ctx.verifiedSuratHash;
+    assert(id && hash, 'Butuh ID dan hash surat yang sudah ada di blockchain (CC-SS-01 atau API-BC-01)');
     const res = await http.post(`/api/blockchain/revoke/${id}`, { reason: 'Uji API-BC-05 revoke' }, token, base);
     assert(
       res.status === 200 || res.status === 201,
       `Status harus 200/201, got ${res.status}: ${JSON.stringify(res.body).slice(0,100)}`
     );
     assert(res.body?.success !== false, 'Response harus success');
+    ctx.revokedSuratId = id;
+    ctx.revokedSuratHash = hash;
   });
 
   // ── API-BC-06 ──────────────────────────────────────────────────────────────
@@ -150,9 +181,9 @@ module.exports = async function run(ctx) {
     skenario: 'Scan QR → kirim suratId dan hash; response identik dengan GET verify/:id',
     harapan:  'verified=true/false sesuai status surat, status terkini dari ledger',
   }, async () => {
-    const id   = ctx.chainSuratId;
-    const hash = ctx.chainSuratHash;
-    assert(id && hash, 'ctx.chainSuratId dan chainSuratHash belum ada');
+    const id   = ctx.chainSuratId || ctx.revokedSuratId || ctx.verifiedSuratId;
+    const hash = ctx.chainSuratHash || ctx.revokedSuratHash || ctx.verifiedSuratHash;
+    assert(id && hash, 'Butuh ID dan hash surat yang sudah ada di blockchain');
     const res = await http.post('/api/blockchain/verify-qr', { suratId: id, hash }, null, base);
     assert(res.status === 200, `Status harus 200, got ${res.status}`);
     assert(res.body?.status !== undefined, 'Response harus punya field status');

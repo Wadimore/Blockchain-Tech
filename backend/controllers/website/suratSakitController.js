@@ -273,6 +273,14 @@ async function create(req, res) {
 }
 
 async function verifikasi(req, res) {
+  const allowedRoles = ['admin', 'akademik', 'dokter'];
+  if (!allowedRoles.includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Akses ditolak — hanya admin, akademik, atau dokter yang dapat melakukan verifikasi',
+    });
+  }
+
   const { status } = req.body;
   if (status === STATUS_REJECTED) {
     return tolak(req, res);

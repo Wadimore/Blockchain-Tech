@@ -4,14 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import {
-  formatRoleLabel,
-  getInitials,
-  getProfileDisplayName,
-  mapUserProfile,
-  normalizePhotoUrl,
-  persistDisplayNameCookie,
-} from "@/lib/userProfile";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -42,7 +34,7 @@ export default function ProfileAkademikPage() {
     username: "",
     phone: "",
     photo: "",
-    role: "akademik",
+    role: "Akademik",
   });
 
   const [formAkun, setFormAkun] = useState({
@@ -58,8 +50,9 @@ export default function ProfileAkademikPage() {
     confirmPassword: "",
   });
 
-  const displayName = getProfileDisplayName(profile, "akademik");
-  const inisial = getInitials(displayName, "AK");
+  const inisial = profile.name
+    ? profile.name.trim().split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase()
+    : "AK";
 
   useEffect(() => {
     fetchProfile();
@@ -84,7 +77,14 @@ export default function ProfileAkademikPage() {
 
       const data = await res.json();
       if (res.ok) {
-        const userData = mapUserProfile(data, "akademik", BACKEND_URL);
+        const userData = {
+          name: data.name || "",
+          email: data.email || "",
+          username: data.username || "",
+          phone: data.phone || "",
+          photo: data.photoUrl || "",
+          role: data.role || "Akademik",
+        };
         setProfile(userData);
         setFormAkun({
           name: userData.name,
@@ -92,7 +92,6 @@ export default function ProfileAkademikPage() {
           username: userData.username,
           phone: userData.phone,
         });
-        persistDisplayNameCookie(userData, "akademik");
       }
     } catch (err) {
       console.error("Gagal sinkronisasi data akademik:", err);
@@ -117,20 +116,7 @@ export default function ProfileAkademikPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Gagal menyimpan.");
-      const updatedProfile = mapUserProfile(data, "akademik", BACKEND_URL);
-      const nextProfile = {
-        ...updatedProfile,
-        photo: updatedProfile.photo || profile.photo,
-      };
-
-      setProfile(nextProfile);
-      setFormAkun({
-        name: nextProfile.name,
-        email: nextProfile.email,
-        username: nextProfile.username,
-        phone: nextProfile.phone,
-      });
-      persistDisplayNameCookie(nextProfile, "akademik");
+      setProfile((prev) => ({ ...prev, ...formAkun }));
       setMessage("Data akun akademik berhasil diperbarui.");
       setShowConfirm(false);
     } catch (err) {
@@ -190,11 +176,7 @@ export default function ProfileAkademikPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
-      const uploaded = data?.data || data;
-      setProfile((prev) => ({
-        ...prev,
-        photo: normalizePhotoUrl(uploaded.photoUrl || uploaded.photo, BACKEND_URL),
-      }));
+      setProfile((prev) => ({ ...prev, photo: data.photoUrl }));
       setMessage("Foto berhasil diupload.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal upload foto.");
@@ -220,8 +202,6 @@ export default function ProfileAkademikPage() {
   const handleLogout = () => {
     localStorage.clear();
     document.cookie = "token=; path=/; max-age=0";
-    document.cookie = "role=; path=/; max-age=0";
-    document.cookie = "user_name=; path=/; max-age=0";
     router.push("/login");
   };
 
@@ -238,7 +218,14 @@ export default function ProfileAkademikPage() {
       {/* TOPBAR */}
       <header className="flex items-center justify-between px-6 py-3 bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
         <div className="flex items-center gap-3">
-          <Image src="/logo.png" alt="Logo" width={44} height={44} className="object-contain" style={{ width: 44, height: "auto" }} />
+          <Image
+            src="/logo.png"
+            alt="Logo"
+            width={61}
+            height={44}
+            className="object-contain"
+            style={{ width: 61, height: "auto" }}
+          />
           <div>
             <div className="font-bold text-lg text-gray-900">Data Rekam Medis</div>
             <div className="text-xs text-gray-400">Portal Verifikasi Data Akademik</div>
@@ -253,8 +240,8 @@ export default function ProfileAkademikPage() {
             </div>
           )}
           <div>
-            <div className="font-bold text-sm text-gray-900 uppercase">{displayName}</div>
-            <div className="text-xs text-gray-400 capitalize">{formatRoleLabel(profile.role, "akademik")}</div>
+            <div className="font-bold text-sm text-gray-900 uppercase">{profile.name}</div>
+            <div className="text-xs text-gray-400 capitalize">{profile.role}</div>
           </div>
         </div>
       </header>

@@ -12,7 +12,7 @@
  * Environment variables (override via .env or shell):
  *   TEST_BASE_URL        — default: http://localhost:3001
  *   TEST_ADMIN_USERNAME  — username admin (default: admin)
- *   TEST_ADMIN_PASSWORD  — password admin (default: password)
+ *   TEST_ADMIN_PASSWORD  — password admin (default: Demo1234!)
  *   TEST_DURATION        — seconds per run (default: 30)
  *   TEST_CONCURRENCY     — comma-separated levels (default: 10,50,100)
  */
@@ -27,7 +27,7 @@ const path  = require('path');
 
 const BASE_URL   = process.env.TEST_BASE_URL        || 'http://localhost:3001';
 const USERNAME   = process.env.TEST_ADMIN_USERNAME  || 'admin';
-const PASSWORD   = process.env.TEST_ADMIN_PASSWORD  || 'password';
+const PASSWORD   = process.env.TEST_ADMIN_PASSWORD  || 'Demo1234!';
 const DURATION   = Number(process.env.TEST_DURATION) || 30;
 const CONC_LEVELS = (process.env.TEST_CONCURRENCY || '10,50,100')
   .split(',').map(Number);

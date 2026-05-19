@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
 
   // Halaman publik — bebas diakses tanpa login
   const publicPaths = ['/', '/home', '/login'];
-  if (publicPaths.includes(pathname) || pathname.startsWith('/verify')) {
+  if (publicPaths.includes(pathname)) {
     return NextResponse.next();
   }
 

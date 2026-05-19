@@ -1,19 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import {
-  formatRoleLabel,
-  getInitials,
-  getProfileDisplayName,
-  mapUserProfile,
-  normalizePhotoUrl,
-  persistDisplayNameCookie,
-} from "@/lib/userProfile";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const TEAL = "#4db6ac";
 
 function getToken() {
   if (typeof document === "undefined") return "";
@@ -25,7 +18,18 @@ function getToken() {
   );
 }
 
-export default function ProfileDokterPage() {
+function clearCookie(name: string) {
+  if (typeof document === "undefined") return;
+  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+}
+
+function normalizePhotoUrl(photo: string | null | undefined) {
+  if (!photo) return "";
+  if (photo.startsWith("http://") || photo.startsWith("https://")) return photo;
+  return `${BACKEND_URL.replace(/\/+$/, "")}/${photo.replace(/^\/+/, "")}`;
+}
+
+export default function ProfilDokterPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -38,7 +42,7 @@ export default function ProfileDokterPage() {
     username: "",
     phone: "",
     photo: "",
-    role: "dokter",
+    role: "Dokter",
   });
 
   const [formAkun, setFormAkun] = useState({
@@ -59,12 +63,15 @@ export default function ProfileDokterPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const displayName = getProfileDisplayName(profile, "dokter");
-  const inisial = getInitials(displayName, "DR");
-
-  useEffect(() => {
-    fetchProfile();
-  }, []);
+  const inisial = profile.name
+    ? profile.name
+        .trim()
+        .split(" ")
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase()
+    : "DR";
 
   const fetchProfile = async () => {
     try {
@@ -76,24 +83,38 @@ export default function ProfileDokterPage() {
 
       const res = await fetch(`${BACKEND_URL}/api/web/user/profile`, {
         headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
       });
 
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
+        clearCookie("token");
+        clearCookie("role");
+        clearCookie("user_name");
         router.push("/login");
         return;
       }
 
-      const data = await res.json();
+      const result = await res.json();
+      const data = result?.data || result;
+
       if (res.ok) {
-        const userData = mapUserProfile(data, "dokter", BACKEND_URL);
-        setProfile(userData);
-        setFormAkun({
-          name: userData.name,
-          email: userData.email,
-          username: userData.username,
-          phone: userData.phone,
+        const photo = normalizePhotoUrl(data.photoUrl || data.photo);
+
+        setProfile({
+          name: data.name || "",
+          email: data.email || "",
+          username: data.username || "",
+          phone: data.phone || "",
+          photo,
+          role: data.role || "Dokter",
         });
-        persistDisplayNameCookie(userData, "dokter");
+
+        setFormAkun({
+          name: data.name || "",
+          email: data.email || "",
+          username: data.username || "",
+          phone: data.phone || "",
+        });
       } else {
         setError(data.message || "Gagal memuat profil.");
       }
@@ -104,6 +125,11 @@ export default function ProfileDokterPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSaveAkun = async () => {
     setError("");
@@ -123,20 +149,7 @@ export default function ProfileDokterPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Gagal menyimpan.");
 
-      const updatedProfile = mapUserProfile(data, "dokter", BACKEND_URL);
-      const nextProfile = {
-        ...updatedProfile,
-        photo: updatedProfile.photo || profile.photo,
-      };
-
-      setProfile(nextProfile);
-      setFormAkun({
-        name: nextProfile.name,
-        email: nextProfile.email,
-        username: nextProfile.username,
-        phone: nextProfile.phone,
-      });
-      persistDisplayNameCookie(nextProfile, "dokter");
+      setProfile((prev) => ({ ...prev, ...formAkun }));
       setMessage("Data akun dokter berhasil diperbarui.");
       setShowConfirm(false);
     } catch (err) {
@@ -215,10 +228,9 @@ export default function ProfileDokterPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Gagal upload foto.");
 
-      const uploaded = data?.data || data;
       setProfile((prev) => ({
         ...prev,
-        photo: normalizePhotoUrl(uploaded.photoUrl || uploaded.photo, BACKEND_URL),
+        photo: normalizePhotoUrl(data.photoUrl || data.photo),
       }));
       setMessage("Foto berhasil diupload.");
     } catch (err) {
@@ -246,9 +258,9 @@ export default function ProfileDokterPage() {
 
   const handleLogout = () => {
     localStorage.clear();
-    document.cookie = "token=; path=/; max-age=0";
-    document.cookie = "role=; path=/; max-age=0";
-    document.cookie = "user_name=; path=/; max-age=0";
+    clearCookie("token");
+    clearCookie("role");
+    clearCookie("user_name");
     router.push("/login");
   };
 
@@ -267,15 +279,17 @@ export default function ProfileDokterPage() {
           <Image
             src="/logo.png"
             alt="Logo"
-            width={44}
+            width={61}
             height={44}
             className="object-contain"
-            style={{ width: 44, height: "auto" }}
+            style={{ width: 61, height: "auto" }}
           />
           <div>
-            <div className="font-bold text-lg text-gray-900">Data Rekam Medis</div>
+            <div className="font-bold text-lg text-gray-900">
+              Data Rekam Medis
+            </div>
             <div className="text-xs text-gray-400">
-              Riwayat kesehatan mahasiswa tersimpan dan terverifikasi
+              Profil dokter dan pengaturan akun
             </div>
           </div>
         </div>
@@ -292,11 +306,12 @@ export default function ProfileDokterPage() {
               {inisial}
             </div>
           )}
+
           <div>
             <div className="font-bold text-sm text-gray-900 uppercase">
-              {displayName}
+              {profile.name}
             </div>
-            <div className="text-xs text-gray-400 capitalize">{formatRoleLabel(profile.role, "dokter")}</div>
+            <div className="text-xs text-gray-400">{profile.role}</div>
           </div>
         </div>
       </header>

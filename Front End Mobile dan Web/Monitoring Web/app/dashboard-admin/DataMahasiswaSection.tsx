@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Eye, X, Users, RefreshCw } from "lucide-react";
+import { useState, useEffect } from "react"; import { Eye, X, Users } from "lucide-react";
+import { useSocket } from "../hooks/useSocket";
 
 const TEAL = "#4db6ac";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -294,6 +294,10 @@ export default function DataMahasiswaSection() {
     fetchData();
   }, []);
 
+  useSocket({
+    "rekam_medis:baru": fetchData,
+  });
+
   const filtered = list.filter(
     (m) =>
       m.nama?.toLowerCase().includes(search.toLowerCase()) ||
@@ -320,25 +324,6 @@ export default function DataMahasiswaSection() {
             Menampilkan seluruh mahasiswa yang terdaftar di sistem.
           </p>
         </div>
-        <button
-          onClick={fetchData}
-          style={{
-            backgroundColor: "#fff",
-            color: "#555",
-            border: "1px solid #d0d0d0",
-            borderRadius: 8,
-            padding: "8px 16px",
-            fontWeight: 600,
-            fontSize: 13,
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <RefreshCw size={14} />
-          Refresh
-        </button>
       </div>
 
       {/* Error */}

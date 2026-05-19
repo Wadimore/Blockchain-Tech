@@ -105,9 +105,10 @@ module.exports = async function run(ctx) {
   }, async () => {
     assert(ctx.serverUp, 'Server harus tersedia');
 
-    // Gunakan chainSuratId jika belum direvoke di suite ini
-    const id = ctx.chainSuratId;
-    assert(id, 'ctx.chainSuratId belum ada');
+    // Gunakan chainSuratId jika ada; saat suite chaincode tidak dijalankan,
+    // pakai surat API-backed yang sudah masuk ledger.
+    const id = ctx.chainSuratId || ctx.revokedSuratId || ctx.verifiedSuratId;
+    assert(id, 'Butuh ID surat yang sudah ada di blockchain');
 
     // Cek state ledger langsung
     let ledgerStatus;
