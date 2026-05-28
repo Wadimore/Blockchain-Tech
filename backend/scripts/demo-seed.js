@@ -24,8 +24,9 @@ async function main() {
         ('Admin Klinik',            'admin',    'admin@dipoverify.id',          'admin',     ?, 1),
         ('Salman Arya Sandytia',    'akademik', 'akademik@dipoverify.id',       'akademik',  ?, 1),
         ('Dr. Budi Santoso',        'budiman',  'dokter@dipoverify.id',         'dokter',    ?, 1),
-        ('Syafiq Naufal Mussyafa',  'syafiq',   'syafiq@students.undip.ac.id',  'mahasiswa', ?, 1)`,
-      [password, password, password, password]
+        ('Syafiq Naufal Mussyafa',  'syafiq',   'syafiq@students.undip.ac.id',  'mahasiswa', ?, 1),
+        ('Dr. Mujiono Sucipto',     'mujiono',  'mujiono@dipoverify.id',        'dokter',    ?, 1)`,
+      [password, password, password, password, password]
     );
 
     const [[mahasiswaUser]] = await db.query(
@@ -46,19 +47,33 @@ async function main() {
     // ── 3. dokter ─────────────────────────────────────────────────────────────
     // Tabel dokter tidak punya UNIQUE constraint → cek eksistensi manual
     console.log('[SEED] Inserting dokter...');
-    const [[existingDokter]] = await db.query(
-      `SELECT id FROM dokter WHERE nama = 'Dr. Budi Santoso' LIMIT 1`
-    );
-    let dokterId;
-    if (existingDokter) {
-      dokterId = existingDokter.id;
-      console.log('[SEED] Dokter sudah ada, skip insert.');
-    } else {
-      const [dokterResult] = await db.query(
-        `INSERT INTO dokter (nama, spesialis, telepon) VALUES ('Dr. Budi Santoso', 'Umum', '08123456789')`
+    const ensureDokter = async ({ nama, spesialis, telepon }) => {
+      const [[existingDokter]] = await db.query(
+        `SELECT id FROM dokter WHERE nama = ? LIMIT 1`,
+        [nama]
       );
-      dokterId = dokterResult.insertId;
-    }
+      if (existingDokter) {
+        console.log(`[SEED] Dokter ${nama} sudah ada, skip insert.`);
+        return existingDokter.id;
+      }
+
+      const [dokterResult] = await db.query(
+        `INSERT INTO dokter (nama, spesialis, telepon) VALUES (?, ?, ?)`,
+        [nama, spesialis, telepon]
+      );
+      return dokterResult.insertId;
+    };
+
+    const dokterId = await ensureDokter({
+      nama: 'Dr. Budi Santoso',
+      spesialis: 'Umum',
+      telepon: '08123456789',
+    });
+    await ensureDokter({
+      nama: 'Dr. Mujiono Sucipto',
+      spesialis: 'Umum',
+      telepon: null,
+    });
 
     // ── 4. pasien ─────────────────────────────────────────────────────────────
     // Tabel pasien tidak punya UNIQUE constraint → cek eksistensi manual
@@ -97,7 +112,7 @@ async function main() {
          (id, user_id, tipe, tanggal, jam, keluhan, status)
        VALUES
          (?, ?, 'Pasien Lama', DATE_ADD(CURDATE(), INTERVAL 1 DAY), '09:00:00',
-          'Demam dan pusing sejak 2 hari', 'aktif'),
+          'Demam dan pusing sejak 2 hari', 'disetujui'),
          (?, ?, 'Pasien Lama', CURDATE(), '10:00:00',
           'Batuk pilek', 'disetujui')`,
       [DEMO_RESERVASI_1_ID, mahasiswaId, DEMO_RESERVASI_2_ID, mahasiswaId]
@@ -136,6 +151,7 @@ Credentials:
   Admin     → admin / Demo1234!
   Akademik  → akademik / Demo1234!
   Dokter    → budiman / Demo1234!
+  Dokter 2  → mujiono / Demo1234!
   Mahasiswa → NIM: 21120122140107 / Demo1234!
 
 Alur demo:

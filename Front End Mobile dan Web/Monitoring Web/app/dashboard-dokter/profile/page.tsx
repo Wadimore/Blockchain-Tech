@@ -32,6 +32,7 @@ function normalizePhotoUrl(photo: string | null | undefined) {
 export default function ProfilDokterPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const signatureInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<"akun" | "password">("akun");
   const [loading, setLoading] = useState(true);
@@ -42,6 +43,7 @@ export default function ProfilDokterPage() {
     username: "",
     phone: "",
     photo: "",
+    signature: "",
     role: "Dokter",
   });
 
@@ -106,6 +108,7 @@ export default function ProfilDokterPage() {
           username: data.username || "",
           phone: data.phone || "",
           photo,
+          signature: normalizePhotoUrl(data.signatureUrl || data.signature),
           role: data.role || "Dokter",
         });
 
@@ -256,6 +259,56 @@ export default function ProfilDokterPage() {
     }
   };
 
+  const handleUploadSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const form = new FormData();
+    form.append("signature", file);
+    setError("");
+    setMessage("");
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/web/user/signature`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body: form,
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Gagal upload tanda tangan.");
+
+      setProfile((prev) => ({
+        ...prev,
+        signature: normalizePhotoUrl(data.signatureUrl || data.signature),
+      }));
+      setMessage("Tanda tangan berhasil diupload.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal upload tanda tangan.");
+    } finally {
+      if (signatureInputRef.current) signatureInputRef.current.value = "";
+    }
+  };
+
+  const handleDeleteSignature = async () => {
+    setError("");
+    setMessage("");
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/web/user/signature`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+
+      if (!res.ok) throw new Error("Gagal menghapus tanda tangan.");
+
+      setProfile((prev) => ({ ...prev, signature: "" }));
+      setMessage("Tanda tangan berhasil dihapus.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
+    }
+  };
+
   const handleLogout = () => {
     localStorage.clear();
     clearCookie("token");
@@ -363,6 +416,55 @@ export default function ProfilDokterPage() {
             accept="image/*"
             className="hidden"
             onChange={handleUploadPhoto}
+          />
+        </div>
+
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 mb-6">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <div className="text-sm font-bold text-gray-800">Tanda Tangan Dokter</div>
+              <div className="text-xs text-gray-400 mt-1">
+                Dipakai otomatis saat surat sakit disetujui.
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => signatureInputRef.current?.click()}
+                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700"
+              >
+                Upload tanda tangan
+              </button>
+
+              {profile.signature && (
+                <button
+                  onClick={handleDeleteSignature}
+                  className="px-4 py-2 text-sm bg-red-500 hover:bg-red-600 text-white rounded-lg"
+                >
+                  Hapus
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 h-28 rounded-xl border border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden">
+            {profile.signature ? (
+              <img
+                src={profile.signature}
+                alt="Tanda tangan dokter"
+                className="max-h-24 max-w-xs object-contain"
+              />
+            ) : (
+              <span className="text-sm text-gray-400">Belum ada tanda tangan</span>
+            )}
+          </div>
+
+          <input
+            ref={signatureInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleUploadSignature}
           />
         </div>
 

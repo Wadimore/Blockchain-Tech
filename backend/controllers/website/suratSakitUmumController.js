@@ -96,7 +96,8 @@ async function getSuratUmumDetail(id) {
             rmu.catatan,
             rmu.dokter_id,
             d.nama AS nama_dokter,
-            v.name AS nama_verifikator
+            v.name AS nama_verifikator,
+            v.signature AS signature_verifikator
      FROM surat_sakit_umum ssu
      JOIN pasien p ON p.id = ssu.pasien_umum_id
      LEFT JOIN rekam_medis_umum rmu ON rmu.id = ssu.rekam_medis_id
@@ -144,7 +145,8 @@ async function getAll(req, res) {
               rmu.catatan,
               rmu.dokter_id,
               d.nama AS nama_dokter,
-              v.name AS nama_verifikator
+              v.name AS nama_verifikator,
+              v.signature AS signature_verifikator
        FROM surat_sakit_umum ssu
        JOIN pasien p ON p.id = ssu.pasien_umum_id
        LEFT JOIN rekam_medis_umum rmu ON rmu.id = ssu.rekam_medis_id

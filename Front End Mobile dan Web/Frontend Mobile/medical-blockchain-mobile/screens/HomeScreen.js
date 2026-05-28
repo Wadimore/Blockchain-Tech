@@ -33,14 +33,6 @@ export default function HomeScreen({ navigation }) {
   useEffect(() => { load(); }, []);
   const onRefresh = () => { setRefreshing(true); load(); };
 
-  const greeting = () => {
-    const h = new Date().getHours();
-    if (h < 11) return "Selamat Pagi";
-    if (h < 15) return "Selamat Siang";
-    if (h < 18) return "Selamat Sore";
-    return "Selamat Malam";
-  };
-
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -61,12 +53,11 @@ export default function HomeScreen({ navigation }) {
       <View style={styles.headerBg}>
         <View style={styles.headerContent}>
           <View style={styles.headerTop}>
-            <View style={styles.logoSmall}>
-              <Ionicons name="shield-checkmark" size={22} color="#FFFFFF" />
-            </View>
+            <View />
             <TouchableOpacity
               onPress={() => navigation.navigate("NotificationScreen")}
               style={styles.notifBtn}
+              activeOpacity={0.8}
             >
               <Ionicons name="notifications-outline" size={24} color="#FFFFFF" />
               {stats?.notifikasi_belum_dibaca > 0 && (
@@ -77,51 +68,15 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.greeting}>{greeting()},</Text>
+          <Text style={styles.greeting}>Selamat Datang</Text>
           <Text style={styles.userName} numberOfLines={1}>
             {profil?.name ?? "---"}
           </Text>
           <View style={styles.nimRow}>
-            <Ionicons name="card-outline" size={13} color="rgba(255,255,255,0.8)" />
-            <Text style={styles.nimText}>{profil?.nim ?? "---"} • {profil?.jurusan ?? "---"}</Text>
+            <Text style={styles.nimText}>{profil?.nim ?? "---"}</Text>
+            <Text style={styles.nimText}>{profil?.jurusan ?? "---"}</Text>
           </View>
         </View>
-      </View>
-
-      {/* Stats Cards */}
-      <View style={styles.statsGrid}>
-        <StatCard
-          icon="document-text"
-          color={Colors.primary}
-          bgColor={Colors.primaryBg}
-          value={stats?.total_rekam_medis ?? 0}
-          label="Rekam Medis"
-          onPress={() => navigation.navigate("RekamMedis")}
-        />
-        <StatCard
-          icon="shield-checkmark"
-          color={Colors.secondary}
-          bgColor={Colors.secondaryBg}
-          value={stats?.total_sks ?? 0}
-          label="Surat Sakit"
-          onPress={() => navigation.navigate("SuratSakit")}
-        />
-        <StatCard
-          icon="checkmark-circle"
-          color={Colors.success}
-          bgColor={Colors.successBg}
-          value={stats?.sks_terverifikasi ?? 0}
-          label="Terverifikasi"
-          onPress={() => navigation.navigate("SuratSakit")}
-        />
-        <StatCard
-          icon="time"
-          color={Colors.warning}
-          bgColor={Colors.warningBg}
-          value={stats?.sks_pending ?? 0}
-          label="Pending SKS"
-          onPress={() => navigation.navigate("SuratSakit")}
-        />
       </View>
 
       {/* Quick Actions */}
@@ -143,6 +98,22 @@ export default function HomeScreen({ navigation }) {
           <MenuBtn
             icon="notifications-outline" color={Colors.warning}
             label="Notifikasi" onPress={() => navigation.navigate("NotificationScreen")}
+          />
+          <MenuBtn
+            icon="time-outline" color={Colors.warning}
+            label="Pending SKS" onPress={() => navigation.navigate("SuratSakit")}
+          />
+          <MenuBtn
+            icon="checkmark-circle-outline" color={Colors.success}
+            label="Terverifikasi" onPress={() => navigation.navigate("SuratSakit")}
+          />
+          <MenuBtn
+            icon="medkit-outline" color={Colors.error}
+            label="Kunjungan" onPress={() => navigation.navigate("RekamMedis")}
+          />
+          <MenuBtn
+            icon="person-outline" color={Colors.textMuted}
+            label="Profil" onPress={() => navigation.navigate("Profil")}
           />
         </View>
       </View>
@@ -210,23 +181,11 @@ export default function HomeScreen({ navigation }) {
   );
 }
 
-function StatCard({ icon, color, bgColor, value, label, onPress }) {
-  return (
-    <TouchableOpacity style={[styles.statCard, Shadow.sm]} onPress={onPress} activeOpacity={0.8}>
-      <View style={[styles.statIcon, { backgroundColor: bgColor }]}>
-        <Ionicons name={icon} size={22} color={color} />
-      </View>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 function MenuBtn({ icon, color, label, onPress }) {
   return (
-    <TouchableOpacity style={styles.menuBtn} onPress={onPress} activeOpacity={0.8}>
-      <View style={[styles.menuIcon, { backgroundColor: color + '18' }]}>
-        <Ionicons name={icon} size={26} color={color} />
+    <TouchableOpacity style={styles.menuBtn} onPress={onPress} activeOpacity={0.86}>
+      <View style={[styles.menuIcon, { backgroundColor: color + '12' }]}>
+        <Ionicons name={icon} size={28} color={color} />
       </View>
       <Text style={styles.menuLabel}>{label}</Text>
     </TouchableOpacity>
@@ -251,74 +210,67 @@ function InfoDivider() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.background },
-  container: { paddingBottom: 16 },
+  container: { paddingBottom: 24 },
   centered: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.background },
   loadingText: { marginTop: 12, color: Colors.textSecondary, fontSize: Fonts.sizes.md },
 
   // Header
-  headerBg: { backgroundColor: Colors.primary, paddingBottom: 24 },
-  headerContent: { paddingTop: 52, paddingHorizontal: Spacing.xl, paddingBottom: 8 },
-  headerTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  logoSmall: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    justifyContent: "center", alignItems: "center",
+  headerBg: { backgroundColor: Colors.background, paddingHorizontal: 15, paddingBottom: 18 },
+  headerContent: {
+    minHeight: 167,
+    backgroundColor: Colors.primary,
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 18,
+    paddingTop: 22,
+    paddingHorizontal: 22,
+    paddingBottom: 18,
   },
-  notifBtn: { position: "relative", padding: 4 },
+  headerTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  notifBtn: { position: "relative", padding: 4, alignSelf: "flex-end" },
   badge: {
     position: "absolute", top: 0, right: 0,
-    backgroundColor: Colors.error, width: 16, height: 16,
-    borderRadius: 8, justifyContent: "center", alignItems: "center",
+    backgroundColor: Colors.error, minWidth: 17, height: 17,
+    borderRadius: 9, justifyContent: "center", alignItems: "center",
+    paddingHorizontal: 4,
     borderWidth: 1.5, borderColor: Colors.primary,
   },
   badgeText: { fontSize: 9, color: "#FFFFFF", fontWeight: "700" },
-  greeting: { fontSize: Fonts.sizes.md, color: "rgba(255,255,255,0.8)" },
-  userName: { fontSize: Fonts.sizes.xxl, fontWeight: Fonts.weights.bold, color: "#FFFFFF", marginTop: 2 },
-  nimRow: { flexDirection: "row", alignItems: "center", marginTop: 6, gap: 4 },
-  nimText: { fontSize: Fonts.sizes.xs, color: "rgba(255,255,255,0.75)" },
-
-  // Stats
-  statsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    paddingHorizontal: Spacing.lg,
-    paddingTop: 16,
-    gap: Spacing.sm,
-  },
-  statCard: {
-    width: '47%',
-    backgroundColor: "#FFFFFF",
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-    alignItems: "center",
-  },
-  statIcon: {
-    width: 48, height: 48, borderRadius: 24,
-    justifyContent: "center", alignItems: "center", marginBottom: 8,
-  },
-  statValue: { fontSize: Fonts.sizes.xxl, fontWeight: Fonts.weights.bold, color: Colors.textPrimary },
-  statLabel: { fontSize: Fonts.sizes.xs, color: Colors.textSecondary, marginTop: 2, textAlign: "center" },
+  greeting: { fontSize: 25, color: "#FFFFFF", fontWeight: Fonts.weights.bold, marginTop: 4 },
+  userName: { fontSize: Fonts.sizes.lg, fontWeight: Fonts.weights.regular, color: "#FFFFFF", marginTop: 18 },
+  nimRow: { marginTop: 2 },
+  nimText: { fontSize: Fonts.sizes.md, color: "rgba(255,255,255,0.92)", lineHeight: 18 },
 
   // Section
-  section: { paddingHorizontal: Spacing.lg, marginTop: Spacing.xl },
+  section: { paddingHorizontal: Spacing.xl, marginTop: Spacing.xl },
   sectionTitle: {
     fontSize: Fonts.sizes.md, fontWeight: Fonts.weights.bold,
     color: Colors.textPrimary, marginBottom: Spacing.md,
   },
 
   // Menu
-  menuGrid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
+  menuGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 20,
+  },
   menuBtn: {
-    flex: 1, minWidth: "45%", maxWidth: "47%",
-    backgroundColor: "#FFFFFF", borderRadius: Radius.lg,
-    padding: Spacing.lg, alignItems: "center",
-    ...Shadow.sm,
+    width: "22.5%",
+    minHeight: 94,
+    alignItems: "center",
   },
   menuIcon: {
-    width: 52, height: 52, borderRadius: 26,
-    justifyContent: "center", alignItems: "center", marginBottom: 8,
+    width: 58, height: 58, borderRadius: 29,
+    justifyContent: "center", alignItems: "center",
   },
-  menuLabel: { fontSize: Fonts.sizes.sm, fontWeight: Fonts.weights.semiBold, color: Colors.textPrimary, textAlign: "center" },
+  menuLabel: {
+    fontSize: Fonts.sizes.xs,
+    fontWeight: Fonts.weights.semiBold,
+    color: Colors.textPrimary,
+    textAlign: "center",
+    lineHeight: 14,
+    marginTop: 9,
+  },
 
   // Info card
   infoCard: {

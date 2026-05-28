@@ -1,8 +1,22 @@
 // app/(public)/layout.tsx
+import { cookies } from "next/headers"
 import Link from "next/link"
 import Image from "next/image"
 
-export default function PublicLayout({ children }: { children: React.ReactNode }) {
+function dashboardForRole(role?: string) {
+  if (role === "admin") return "/dashboard-admin"
+  if (role === "akademik") return "/dashboard-akademik"
+  if (role === "dokter") return "/dashboard-dokter"
+  return "/login"
+}
+
+export default async function PublicLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies()
+  const token = cookieStore.get("token")?.value
+  const role = decodeURIComponent(cookieStore.get("role")?.value || "")
+  const actionHref = token ? dashboardForRole(role) : "/login"
+  const actionLabel = token ? "Dashboard" : "Login"
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#b8cfd8" }}>
 
@@ -22,16 +36,9 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <span className="text-lg font-semibold text-gray-800">Dipoverify</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm text-gray-700">
-            <a href="#beranda" className="hover:text-teal-700 transition-colors">Beranda</a>
-            <a href="#fitur" className="hover:text-teal-700 transition-colors">Fitur</a>
-            <a href="#tentang" className="hover:text-teal-700 transition-colors">Tentang</a>
-            <Link href="/artikel" className="hover:text-teal-700 transition-colors">Artikel</Link>
-          </nav>
-
-          <Link href="/login">
+          <Link href={actionHref}>
             <button className="px-6 py-2 rounded-full border border-gray-400 bg-white/60 text-gray-800 text-sm font-medium hover:bg-white transition-all">
-              Login
+              {actionLabel}
             </button>
           </Link>
         </div>
@@ -42,7 +49,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       {/* FOOTER */}
       <footer style={{ backgroundColor: "#8aacb8" }} className="text-gray-800">
         <div className="container mx-auto px-8 py-12">
-          <div className="grid gap-10 md:grid-cols-3">
+          <div className="grid gap-10 md:grid-cols-2">
             <div>
               <div className="flex items-center gap-3 mb-3">
                 <Image
@@ -58,17 +65,6 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
               <p className="text-sm text-gray-700 max-w-xs leading-relaxed">
                 DipoVerify adalah website yang digunakan untuk melihat statistik dan mengolah data surat sakit dari klinik Medika Pratama.
               </p>
-            </div>
-
-            <div>
-              <div className="text-sm font-semibold mb-3">Links</div>
-              <div className="h-px bg-gray-400/40 mb-3" />
-              <ul className="space-y-2 text-sm text-gray-700">
-                <li><a href="#beranda" className="hover:text-teal-700">Beranda</a></li>
-                <li><a href="#fitur" className="hover:text-teal-700">Fitur</a></li>
-                <li><a href="#tentang" className="hover:text-teal-700">Tentang</a></li>
-                <li><Link href="/artikel" className="hover:text-teal-700">Artikel</Link></li>
-              </ul>
             </div>
 
             <div>

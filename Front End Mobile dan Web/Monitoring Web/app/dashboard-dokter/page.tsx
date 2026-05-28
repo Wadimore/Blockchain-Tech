@@ -76,6 +76,10 @@ function normalizeName(value?: string) {
     .replace(/\s+/g, " ");
 }
 
+function isWaitingDoctorApproval(status?: string) {
+  return status === "pending" || status === "menunggu_approval_dokter";
+}
+
 function StatCard({
   label,
   value,
@@ -227,7 +231,7 @@ function DashboardOverview({
   onGoVerifikasi: () => void;
 }) {
   const total = list.length;
-  const pending = list.filter((s) => s.status === "pending").length;
+  const pending = list.filter((s) => isWaitingDoctorApproval(s.status)).length;
   const verified = list.filter((s) => s.status === "terverifikasi").length;
   const rejected = list.filter((s) => s.status === "ditolak").length;
 
@@ -475,6 +479,7 @@ export default function DashboardDokterPage() {
 
         const combined = [...mhsRows, ...umumRows].sort((a, b) => {
           const rank: Record<string, number> = {
+            menunggu_approval_dokter: 0,
             pending: 0,
             ditolak: 1,
             terverifikasi: 2,

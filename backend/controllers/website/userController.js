@@ -3,9 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../../config/database');
 
-const publicColumns = 'id, name, username, email, phone, photo, role, is_verified, created_at, updated_at';
+const publicColumns = 'id, name, username, email, phone, photo, signature, role, is_verified, created_at, updated_at';
 
-function photoUrl(filename) {
+function uploadUrl(filename) {
   if (!filename) return null;
   return `${process.env.BASE_URL || `http://localhost:${process.env.PORT || 3001}`}/uploads/${filename}`;
 }
@@ -13,7 +13,8 @@ function photoUrl(filename) {
 function mapUser(user) {
   return {
     ...user,
-    photoUrl: photoUrl(user.photo),
+    photoUrl: uploadUrl(user.photo),
+    signatureUrl: uploadUrl(user.signature),
   };
 }
 
@@ -246,7 +247,7 @@ async function uploadPhoto(req, res) {
     }
 
     await db.query('UPDATE users SET photo = ? WHERE id = ?', [req.file.filename, req.user.id]);
-    const data = { photo: req.file.filename, photoUrl: photoUrl(req.file.filename) };
+    const data = { photo: req.file.filename, photoUrl: uploadUrl(req.file.filename) };
     return res.json({
       success: true,
       message: 'Foto berhasil diupload',
@@ -275,9 +276,56 @@ async function deletePhoto(req, res) {
   }
 }
 
+async function uploadSignature(req, res) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Tidak ada file tanda tangan yang diupload' });
+    }
+
+    const [[user]] = await db.query('SELECT signature FROM users WHERE id = ?', [req.user.id]);
+    if (user?.signature) {
+      const oldPath = path.join(__dirname, '../../uploads', user.signature);
+      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    }
+
+    await db.query('UPDATE users SET signature = ? WHERE id = ?', [req.file.filename, req.user.id]);
+    const data = {
+      signature: req.file.filename,
+      signatureUrl: uploadUrl(req.file.filename),
+    };
+
+    return res.json({
+      success: true,
+      message: 'Tanda tangan berhasil diupload',
+      data,
+      ...data,
+    });
+  } catch (error) {
+    console.error('[web/user] uploadSignature error:', error);
+    return res.status(500).json({ success: false, message: 'Gagal upload tanda tangan' });
+  }
+}
+
+async function deleteSignature(req, res) {
+  try {
+    const [[user]] = await db.query('SELECT signature FROM users WHERE id = ?', [req.user.id]);
+    if (user?.signature) {
+      const filePath = path.join(__dirname, '../../uploads', user.signature);
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      await db.query('UPDATE users SET signature = NULL WHERE id = ?', [req.user.id]);
+    }
+
+    return res.json({ success: true, message: 'Tanda tangan berhasil dihapus' });
+  } catch (error) {
+    console.error('[web/user] deleteSignature error:', error);
+    return res.status(500).json({ success: false, message: 'Gagal menghapus tanda tangan' });
+  }
+}
+
 module.exports = {
   create,
   deletePhoto,
+  deleteSignature,
   getAll,
   getById,
   getProfile,
@@ -287,4 +335,5 @@ module.exports = {
   updatePassword,
   updateProfile,
   uploadPhoto,
+  uploadSignature,
 };

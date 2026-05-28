@@ -31,6 +31,7 @@ jest.mock('../../services/api', () => ({
   getDashboardStats: jest.fn(),
   getSuratSakit: jest.fn(),
   getReservasi: jest.fn(),
+  getDokterReservasi: jest.fn(),
   BASE_URL: 'http://10.0.2.2:3001/api',
 }));
 

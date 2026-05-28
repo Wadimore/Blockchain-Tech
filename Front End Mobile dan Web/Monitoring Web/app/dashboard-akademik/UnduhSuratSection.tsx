@@ -29,6 +29,7 @@ interface RekamMedisItem {
   hash_blockchain?: string;
   verified_at?: string;
   nama_verifikator?: string;
+  signature_verifikator?: string;
   tanggal_mulai?: string;
   tanggal_selesai?: string;
 }
@@ -54,6 +55,7 @@ interface SuratInfo {
   hash_blockchain?: string;
   verified_at?: string;
   nama_verifikator?: string;
+  signature_verifikator?: string;
   tanggal_mulai?: string;
   tanggal_selesai?: string;
 }
@@ -100,7 +102,29 @@ function escapeHtml(value?: string | null) {
     .replaceAll("'", "&#039;");
 }
 
-function buildPrintHTML(rm: RekamMedisItem): string {
+function escapeAttr(value?: string | null) {
+  return escapeHtml(value).replaceAll("`", "&#096;");
+}
+
+function normalizeUploadUrl(filename?: string | null) {
+  if (!filename) return "";
+  if (filename.startsWith("http://") || filename.startsWith("https://") || filename.startsWith("data:")) return filename;
+  return `${BACKEND_URL.replace(/\/+$/, "")}/uploads/${filename.replace(/^\/+/, "")}`;
+}
+
+async function fetchQRCode(suratId: string) {
+  const res = await fetch(`${BACKEND_URL}/api/web/surat-sakit/${suratId}/qrcode`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+    cache: "no-store",
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || "Gagal membuat QR Code surat.");
+  }
+  return data.data?.qrcode as string | undefined;
+}
+
+function buildPrintHTML(rm: RekamMedisItem, qrcode?: string): string {
   const suratId = rm.surat_id ?? "UNKNOWN";
   const hashBlockchain = rm.hash_blockchain ?? "-";
   const tanggalMulai = rm.tanggal_mulai ?? rm.tanggal ?? "";
@@ -120,6 +144,13 @@ function buildPrintHTML(rm: RekamMedisItem): string {
   const diagnosa = escapeHtml(rm.diagnosa || "-");
   const tindakan = escapeHtml(rm.tindakan || "-");
   const catatan = escapeHtml(rm.catatan || "-");
+  const signatureUrl = normalizeUploadUrl(rm.signature_verifikator);
+  const signatureHtml = signatureUrl
+    ? `<img class="ttd-img" src="${escapeAttr(signatureUrl)}" alt="Tanda tangan dokter"/>`
+    : `<div class="ttd-spacer"></div>`;
+  const qrHtml = qrcode
+    ? `<div class="qr-box"><img src="${escapeAttr(qrcode)}" alt="QR Code verifikasi"/><div>Scan untuk verifikasi</div></div>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -142,12 +173,17 @@ table.data .lbl{width:200px;font-weight:600}
 .section-title{font-size:11pt;font-weight:700;margin:14px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
 .bc-box{margin-top:10px;border:1.5px solid #0f766e;border-radius:6px;padding:12px 16px;background:#f0fdf4}
 .bc-title{font-size:10pt;font-weight:bold;color:#065f46;margin-bottom:8px}
+.bc-content{display:flex;gap:14px;align-items:flex-start}
 table.bc-table td{padding:2px 4px;font-size:9pt;vertical-align:top}
 table.bc-table .bc-lbl{width:180px;font-weight:600;color:#333}
 table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-break:break-all}
+.qr-box{width:96px;text-align:center;font-size:7.5pt;color:#065f46;font-weight:bold;line-height:1.2;flex:0 0 auto}
+.qr-box img{display:block;width:96px;height:96px;margin:0 auto 4px}
 .ttd-wrap{display:flex;justify-content:flex-end;margin-top:20px}
 .ttd{text-align:center;min-width:200px}
-.ttd .kota{font-size:11pt;margin-bottom:60px}
+.ttd .kota{font-size:11pt;margin-bottom:4px}
+.ttd-img{display:block;width:155px;height:64px;object-fit:contain;margin:0 auto}
+.ttd-spacer{height:64px}
 .ttd .nama{font-size:12pt;font-weight:bold;text-decoration:underline}
 .footer{border-top:1px solid #ccc;margin-top:24px;padding-top:8px;text-align:center;font-size:8pt;color:#999}
 @media print{@page{margin:0}body{padding:1.5cm 2cm}}
@@ -186,7 +222,8 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
 
 <div class="ttd-wrap">
   <div class="ttd">
-    <p class="kota">Semarang, ${formatTglLong(new Date().toISOString())}</p>
+    <p class="kota">Semarang, ${formatTglLong(rm.verified_at || new Date().toISOString())}</p>
+    ${signatureHtml}
     <p class="nama">${verifikator}</p>
     <p style="font-size:10pt;color:#555">Dokter Pemeriksa</p>
   </div>
@@ -194,6 +231,8 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
 
 <div class="bc-box">
   <div class="bc-title">✅ TERVERIFIKASI — Hyperledger Fabric</div>
+  <div class="bc-content">
+  ${qrHtml}
   <table class="bc-table">
     <tr><td class="bc-lbl">Nomor SKS</td><td>:</td><td>${nomorSKS}</td></tr>
     <tr><td class="bc-lbl">Document Hash (SHA-256)</td><td>:</td><td class="mono">${escapeHtml(hashBlockchain)}</td></tr>
@@ -201,6 +240,7 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
     <tr><td class="bc-lbl">Diverifikasi oleh</td><td>:</td><td>${escapeHtml(rm.nama_verifikator || "-")}</td></tr>
     <tr><td class="bc-lbl">Waktu Verifikasi</td><td>:</td><td>${rm.verified_at ? new Date(rm.verified_at).toLocaleString("id-ID") : "-"}</td></tr>
   </table>
+  </div>
 </div>
 
 <div class="footer">Dokumen diterbitkan oleh Klinik Universitas Diponegoro — DipoVerify • ${nomorSKS}</div>
@@ -224,6 +264,7 @@ export default function UnduhSuratSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [printingId, setPrintingId] = useState<string | null>(null);
 
   const fetchAll = async () => {
     setLoading(true);
@@ -298,6 +339,7 @@ export default function UnduhSuratSection() {
             hash_blockchain: surat.hash_blockchain,
             verified_at: surat.verified_at,
             nama_verifikator: surat.nama_verifikator,
+            signature_verifikator: surat.signature_verifikator,
             tanggal_mulai: surat.tanggal_mulai,
             tanggal_selesai: surat.tanggal_selesai,
           };
@@ -349,6 +391,23 @@ export default function UnduhSuratSection() {
       );
     });
   }, [data, search]);
+
+  const handlePrint = async (item: RekamMedisItem) => {
+    if (!item.surat_id) {
+      alert("ID surat tidak tersedia.");
+      return;
+    }
+
+    setPrintingId(item.surat_id);
+    try {
+      const qrcode = await fetchQRCode(item.surat_id);
+      openPrint(buildPrintHTML(item, qrcode));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyiapkan PDF.");
+    } finally {
+      setPrintingId(null);
+    }
+  };
 
   return (
     <div>
@@ -731,7 +790,8 @@ export default function UnduhSuratSection() {
 
                     <td style={{ padding: "14px 16px" }}>
                       <button
-                        onClick={() => openPrint(buildPrintHTML(item))}
+                        onClick={() => handlePrint(item)}
+                        disabled={printingId === item.surat_id}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
@@ -747,7 +807,7 @@ export default function UnduhSuratSection() {
                           whiteSpace: "nowrap",
                         }}
                       >
-                        <Eye size={13} /> Lihat PDF
+                        <Eye size={13} /> {printingId === item.surat_id ? "Menyiapkan..." : "Lihat PDF"}
                       </button>
                     </td>
                   </tr>

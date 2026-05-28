@@ -35,6 +35,13 @@ const menuItems = [
 const TEAL = "#4db6ac";
 const TEAL_DARK = "#3a9e94";
 
+function dashboardForRole(role: string): string {
+  if (role === "admin") return "/dashboard-admin";
+  if (role === "akademik") return "/dashboard-akademik";
+  if (role === "dokter") return "/dashboard-dokter";
+  return "/login";
+}
+
 const bulanMap: Record<string, number> = {
   Januari: 0,
   Februari: 1,
@@ -86,16 +93,20 @@ export default function DashboardAdminPage() {
   const [loadingPasien, setLoadingPasien] = useState(false);
   const [photoUrl, setPhotoUrl] = useState("");
   const [totalMahasiswaStats, setTotalMahasiswaStats] = useState<number>(0);
+  const [authorized, setAuthorized] = useState(false);
 
-  const getToken = (): string => {
+  const getCookie = (name: string): string => {
     if (typeof document === "undefined") return "";
     return (
       document.cookie
         .split("; ")
-        .find((r) => r.startsWith("token="))
+        .find((r) => r.startsWith(`${name}=`))
         ?.split("=")[1] || ""
     );
   };
+
+  const getToken = (): string => getCookie("token");
+  const getRole = (): string => decodeURIComponent(getCookie("role"));
 
   const fetchMahasiswaStats = async (token: string) => {
     if (!token) return;
@@ -173,9 +184,16 @@ export default function DashboardAdminPage() {
   useEffect(() => {
     const init = async () => {
       const token = getToken();
+      const currentRole = getRole();
 
       if (!token) {
-        router.push("/login");
+        router.replace("/login");
+        return;
+      }
+
+      if (currentRole && currentRole !== "admin") {
+        setAuthorized(false);
+        router.replace(dashboardForRole(currentRole));
         return;
       }
 
@@ -185,28 +203,48 @@ export default function DashboardAdminPage() {
         });
 
         if (res.status === 401) {
-          router.push("/login");
+          router.replace("/login");
           return;
         }
 
         const data = await res.json();
+        if (!res.ok) {
+          router.replace("/login");
+          return;
+        }
 
-        if (res.ok) {
-          if (data.photoUrl) setPhotoUrl(data.photoUrl);
+        const profile = data.data || data.user || data;
+        const profileRole = profile?.role || data.role || currentRole;
 
-          if (data.name) {
-            setNamaUser(data.name);
+        if (profileRole && profileRole !== "admin") {
+          document.cookie = `role=${encodeURIComponent(profileRole)}; path=/; max-age=86400; SameSite=Lax`;
+          setAuthorized(false);
+          router.replace(dashboardForRole(profileRole));
+          return;
+        }
 
-            const parts = data.name.trim().split(" ");
-            setInisial(
-              (parts.length >= 2
-                ? parts[0][0] + parts[1][0]
-                : parts[0].substring(0, 2)
-              ).toUpperCase()
-            );
-          }
+        setAuthorized(true);
+        if (profile.photoUrl) setPhotoUrl(profile.photoUrl);
+
+        if (profile.name) {
+          setNamaUser(profile.name);
+
+          const parts = profile.name.trim().split(" ");
+          setInisial(
+            (parts.length >= 2
+              ? parts[0][0] + parts[1][0]
+              : parts[0].substring(0, 2)
+            ).toUpperCase()
+          );
         }
       } catch {
+        if (currentRole !== "admin") {
+          setAuthorized(false);
+          router.replace(dashboardForRole(currentRole));
+          return;
+        }
+
+        setAuthorized(true);
         const name = localStorage.getItem("user_name");
 
         if (name) {
@@ -228,6 +266,27 @@ export default function DashboardAdminPage() {
     };
 
     init();
+  }, []);
+
+  useEffect(() => {
+    const enforceRole = () => {
+      const token = getToken();
+      const role = getRole();
+
+      if (!token) {
+        setAuthorized(false);
+        router.replace("/login");
+        return;
+      }
+
+      if (role && role !== "admin") {
+        setAuthorized(false);
+        router.replace(dashboardForRole(role));
+      }
+    };
+
+    window.addEventListener("pageshow", enforceRole);
+    return () => window.removeEventListener("pageshow", enforceRole);
   }, []);
 
   const today = new Date();
@@ -293,6 +352,8 @@ export default function DashboardAdminPage() {
     "generate",
     "sks",
   ];
+
+  if (!authorized) return null;
 
   return (
     <div

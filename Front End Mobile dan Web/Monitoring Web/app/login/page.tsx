@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 
@@ -28,6 +28,23 @@ function setCookie(name: string, value: string, maxAge = 86400) {
   )}; path=/; max-age=${maxAge}; SameSite=Lax`;
 }
 
+function getCookie(name: string) {
+  if (typeof document === "undefined") return "";
+  return (
+    document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(`${name}=`))
+      ?.split("=")[1] || ""
+  );
+}
+
+function dashboardForRole(role: string) {
+  if (role === "admin") return "/dashboard-admin";
+  if (role === "akademik") return "/dashboard-akademik";
+  if (role === "dokter") return "/dashboard-dokter";
+  return "";
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -35,6 +52,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const token = getCookie("token");
+    const role = decodeURIComponent(getCookie("role"));
+    const dashboardHref = dashboardForRole(role);
+
+    if (token && dashboardHref) {
+      router.replace(dashboardHref);
+    }
+  }, [router]);
 
   const handleLogin = async () => {
     const cleanUsername = username.trim();
@@ -94,17 +121,17 @@ export default function LoginPage() {
       setCookie("user_name", userName);
 
       if (role === "admin") {
-        router.push("/dashboard-admin?welcome=1");
+        router.replace("/dashboard-admin?welcome=1");
         return;
       }
 
       if (role === "akademik") {
-        router.push("/dashboard-akademik?welcome=1");
+        router.replace("/dashboard-akademik?welcome=1");
         return;
       }
 
       if (role === "dokter") {
-        router.push("/dashboard-dokter?welcome=1");
+        router.replace("/dashboard-dokter?welcome=1");
         return;
       }
 

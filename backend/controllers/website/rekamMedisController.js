@@ -1,6 +1,24 @@
 const db = require('../../config/database');
 const { makeId } = require('../../utils/dbHelpers');
 
+async function resolveDokterFromReservasi(userId, tanggal, fallbackDokterId) {
+  const [[reservasi]] = await db.query(
+    `SELECT dokter_id
+     FROM reservasi
+     WHERE user_id = ?
+       AND dokter_id IS NOT NULL
+       AND status IN ('aktif', 'disetujui', 'selesai')
+     ORDER BY
+       CASE WHEN tanggal = ? THEN 0 ELSE 1 END,
+       ABS(DATEDIFF(tanggal, ?)) ASC,
+       created_at DESC
+     LIMIT 1`,
+    [userId, tanggal, tanggal]
+  );
+
+  return reservasi?.dokter_id || fallbackDokterId || null;
+}
+
 async function getAll(req, res) {
   try {
     const { user_id, dokter_id } = req.query;
@@ -91,15 +109,17 @@ async function create(req, res) {
       return res.status(404).json({ success: false, message: 'Pasien mahasiswa tidak ditemukan' });
     }
 
-    if (dokter_id) {
+    const resolvedDokterId = await resolveDokterFromReservasi(user_id, tanggal, dokter_id);
+
+    if (resolvedDokterId) {
       const [[dokter]] = await db.query(
         `SELECT id FROM dokter WHERE id = ? LIMIT 1`,
-        [dokter_id]
+        [resolvedDokterId]
       );
       if (!dokter) {
         const [[dokterUser]] = await db.query(
           `SELECT id FROM users WHERE id = ? AND role = 'dokter' LIMIT 1`,
-          [dokter_id]
+          [resolvedDokterId]
         );
         if (!dokterUser) {
           return res.status(400).json({ success: false, message: 'dokter_id tidak valid' });
@@ -114,7 +134,7 @@ async function create(req, res) {
       [
         id,
         user_id,
-        dokter_id || null,
+        resolvedDokterId,
         tanggal,
         diagnosa,
         keluhan || null,

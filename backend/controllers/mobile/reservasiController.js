@@ -16,7 +16,7 @@ async function loadProfile(userId) {
 async function getAll(req, res) {
   try {
     const [rows] = await db.query(
-      `SELECT r.*, d.nama AS nama_dokter
+      `SELECT r.*, COALESCE(r.catatan, r.tipe) AS jenis, d.nama AS nama_dokter
        FROM reservasi r
        LEFT JOIN dokter d ON d.id = r.dokter_id
        WHERE r.user_id = ?
@@ -34,7 +34,7 @@ async function getAll(req, res) {
 async function getById(req, res) {
   try {
     const [[row]] = await db.query(
-      `SELECT r.*, d.nama AS nama_dokter
+      `SELECT r.*, COALESCE(r.catatan, r.tipe) AS jenis, d.nama AS nama_dokter
        FROM reservasi r
        LEFT JOIN dokter d ON d.id = r.dokter_id
        WHERE r.id = ? AND r.user_id = ?
@@ -53,17 +53,59 @@ async function getById(req, res) {
   }
 }
 
+async function getDokterList(req, res) {
+  try {
+    const [rows] = await db.query(
+      `SELECT id, nama AS name, spesialis, telepon
+       FROM dokter
+       ORDER BY nama ASC`
+    );
+
+    return res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error('[mobile/reservasi] getDokterList error:', error);
+    return res.status(500).json({ success: false, message: 'Gagal mengambil daftar dokter' });
+  }
+}
+
 async function create(req, res) {
   const connection = await db.getConnection();
 
   try {
-    const { tanggal, jam, keluhan, dokter_id, tipe, nama_pasien, email_pasien, nim_pasien } = req.body;
+    const {
+      tanggal,
+      jam,
+      keluhan,
+      dokter_id,
+      tipe,
+      jenis,
+      jenis_pemeriksaan,
+      catatan,
+      nama_pasien,
+      email_pasien,
+      nim_pasien,
+    } = req.body;
+    const allowedTipe = ['Pasien Lama', 'Pasien Baru'];
+    const patientType = allowedTipe.includes(tipe) ? tipe : 'Pasien Lama';
+    const jenisPemeriksaan = jenis_pemeriksaan || jenis || (!allowedTipe.includes(tipe) ? tipe : null) || catatan || null;
 
     if (!tanggal || !jam) {
       return res.status(400).json({ success: false, message: 'Tanggal dan jam wajib diisi' });
     }
 
     await connection.beginTransaction();
+
+    if (dokter_id) {
+      const [[dokter]] = await connection.query(
+        'SELECT id FROM dokter WHERE id = ? LIMIT 1',
+        [dokter_id]
+      );
+
+      if (!dokter) {
+        await connection.rollback();
+        return res.status(400).json({ success: false, message: 'Dokter tidak valid' });
+      }
+    }
 
     const [existing] = await connection.query(
       `SELECT id FROM reservasi
@@ -91,20 +133,21 @@ async function create(req, res) {
     await connection.query(
       `INSERT INTO reservasi
        (id, user_id, nama_pasien, email_pasien, nim_pasien, tipe, nomor_antrian,
-        tanggal, jam, keluhan, dokter_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif')`,
+        tanggal, jam, keluhan, dokter_id, status, catatan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'disetujui', ?)`,
       [
         id,
         req.user.id,
         nama_pasien || profile.name || null,
         email_pasien || profile.email || null,
         nim_pasien || profile.nim || null,
-        tipe || 'Pasien Lama',
+        patientType,
         nomorAntrian,
         tanggal,
         jam,
         keluhan || null,
         dokter_id || null,
+        jenisPemeriksaan,
       ]
     );
 
@@ -114,8 +157,8 @@ async function create(req, res) {
       [
         makeId(),
         req.user.id,
-        'Reservasi berhasil',
-        `Reservasi Anda pada ${tanggal} pukul ${jam} telah terdaftar.`,
+        'Reservasi disetujui',
+        `Reservasi Anda pada ${tanggal} pukul ${jam} telah terdaftar dan disetujui.`,
       ]
     );
 
@@ -165,4 +208,5 @@ module.exports = {
   create,
   getAll,
   getById,
+  getDokterList,
 };

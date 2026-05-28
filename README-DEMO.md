@@ -101,7 +101,7 @@ npm start
 Health check:
 
 ```bash
-curl http://localhost:3001/api/health
+curl http://localhost:3001/
 npm run test:workflow
 ```
 

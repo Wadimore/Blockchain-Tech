@@ -10,6 +10,21 @@ import {
 import { Colors, Fonts, Radius, Shadow, Spacing } from "../constants/theme";
 import { register } from "../services/api";
 
+const FAKULTAS_LIST = [
+  "Fakultas Teknik",
+  "Fakultas Kedokteran",
+  "Fakultas Hukum",
+  "Fakultas Ekonomika dan Bisnis",
+  "Fakultas Ilmu Sosial dan Ilmu Politik",
+  "Fakultas Ilmu Budaya",
+  "Fakultas Sains dan Matematika",
+  "Fakultas Kesehatan Masyarakat",
+  "Fakultas Peternakan dan Pertanian",
+  "Fakultas Perikanan dan Ilmu Kelautan",
+  "Fakultas Psikologi",
+  "Sekolah Vokasi",
+];
+
 function InputField({ label, icon, field, placeholder, keyboardType, secureText, showPass, value, onChange, onSubmitEditing, inputRef, returnKeyType }) {
   return (
     <View style={styles.inputGroup}>
@@ -44,6 +59,7 @@ export default function RegisterScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [registerResult, setRegisterResult] = useState(null);
+  const [showFakultasPicker, setShowFakultasPicker] = useState(false);
 
   const scrollRef = useRef(null);
 
@@ -51,7 +67,6 @@ export default function RegisterScreen({ navigation }) {
   const nimRef = useRef(null);
   const emailRef = useRef(null);
   const teleponRef = useRef(null);
-  const fakultasRef = useRef(null);
   const jurusanRef = useRef(null);
   const angkatanRef = useRef(null);
   const passwordRef = useRef(null);
@@ -144,19 +159,27 @@ export default function RegisterScreen({ navigation }) {
               label="No. Telepon / WhatsApp *" icon="call-outline" field="telepon"
               placeholder="08xx-xxxx-xxxx" keyboardType="phone-pad"
               value={form.telepon} onChange={set("telepon")} inputRef={teleponRef}
-              onSubmitEditing={() => fakultasRef.current?.focus()}
+              onSubmitEditing={() => setShowFakultasPicker(true)}
             />
           </View>
 
           {/* Data Akademik */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Data Akademik</Text>
-            <InputField
-              label="Fakultas *" icon="school-outline" field="fakultas"
-              placeholder="Contoh: Fakultas Teknik"
-              value={form.fakultas} onChange={set("fakultas")} inputRef={fakultasRef}
-              onSubmitEditing={() => jurusanRef.current?.focus()}
-            />
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Fakultas *</Text>
+              <TouchableOpacity
+                style={styles.selectRow}
+                onPress={() => setShowFakultasPicker(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="school-outline" size={17} color={Colors.textMuted} style={styles.inputIcon} />
+                <Text style={[styles.selectText, !form.fakultas && styles.selectPlaceholder]}>
+                  {form.fakultas || "Pilih fakultas"}
+                </Text>
+                <Ionicons name="chevron-down" size={18} color={Colors.textMuted} />
+              </TouchableOpacity>
+            </View>
             <InputField
               label="Jurusan/Program Studi *" icon="library-outline" field="jurusan"
               placeholder="Contoh: Teknik Komputer"
@@ -250,6 +273,40 @@ export default function RegisterScreen({ navigation }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      <Modal visible={showFakultasPicker} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.pickerBox}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>Pilih Fakultas</Text>
+              <TouchableOpacity onPress={() => setShowFakultasPicker(false)} style={styles.pickerCloseBtn}>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.pickerList} showsVerticalScrollIndicator={false}>
+              {FAKULTAS_LIST.map((fakultas) => (
+                <TouchableOpacity
+                  key={fakultas}
+                  style={[styles.pickerItem, form.fakultas === fakultas && styles.pickerItemActive]}
+                  onPress={() => {
+                    set("fakultas")(fakultas);
+                    setShowFakultasPicker(false);
+                    setTimeout(() => jurusanRef.current?.focus(), 150);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.pickerItemText, form.fakultas === fakultas && styles.pickerItemTextActive]}>
+                    {fakultas}
+                  </Text>
+                  {form.fakultas === fakultas && (
+                    <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Modal Sukses */}
 {/* Modal Sukses */}
 <Modal visible={showSuccess} transparent animationType="fade">
@@ -329,6 +386,14 @@ const styles = StyleSheet.create({
   },
   inputIcon: { marginRight: 8 },
   input: { flex: 1, height: 46, fontSize: Fonts.sizes.md, color: Colors.textPrimary },
+  selectRow: {
+    flexDirection: "row", alignItems: "center",
+    borderWidth: 1.5, borderColor: Colors.border,
+    borderRadius: Radius.md, backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.md, minHeight: 46,
+  },
+  selectText: { flex: 1, fontSize: Fonts.sizes.md, color: Colors.textPrimary },
+  selectPlaceholder: { color: Colors.textMuted },
   eyeBtn: { padding: Spacing.xs },
   registerBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
@@ -349,6 +414,29 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF", borderRadius: Radius.xl,
     padding: Spacing.xxl, alignItems: "center", width: "100%", ...Shadow.lg,
   },
+  pickerBox: {
+    backgroundColor: "#FFFFFF", borderRadius: Radius.xl,
+    width: "100%", maxHeight: "76%", ...Shadow.lg,
+  },
+  pickerHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: Spacing.xl, paddingVertical: Spacing.lg,
+    borderBottomWidth: 1, borderBottomColor: Colors.divider,
+  },
+  pickerTitle: {
+    fontSize: Fonts.sizes.lg, fontWeight: Fonts.weights.bold,
+    color: Colors.textPrimary,
+  },
+  pickerCloseBtn: { padding: Spacing.xs },
+  pickerList: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  pickerItem: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingVertical: 13, paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md, marginBottom: 4,
+  },
+  pickerItemActive: { backgroundColor: Colors.primaryBg },
+  pickerItemText: { flex: 1, fontSize: Fonts.sizes.md, color: Colors.textPrimary },
+  pickerItemTextActive: { color: Colors.primary, fontWeight: Fonts.weights.bold },
   successIconCircle: {
     width: 88, height: 88, borderRadius: 44,
     backgroundColor: Colors.success,

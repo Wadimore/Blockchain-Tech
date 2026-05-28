@@ -35,7 +35,8 @@ async function getSuratDetail(id) {
             rm.catatan,
             rm.dokter_id,
             d.nama AS nama_dokter,
-            v.name AS nama_verifikator
+            v.name AS nama_verifikator,
+            v.signature AS signature_verifikator
      FROM surat_sakit ss
      JOIN users u ON u.id = ss.user_id
      LEFT JOIN mahasiswa_profiles mp ON mp.user_id = ss.user_id
@@ -80,7 +81,7 @@ async function submitSuratToFabric(surat, org = 'klinik') {
   try {
     result = await fabricService.submitSuratToBlockchain(surat.id, documentHash, metadata, org);
   } catch (error) {
-    const recovered = await recoverFabricSubmitConflict(surat.id, documentHash, org, error);
+    const recovered = await recoverFabricSubmitError(surat.id, documentHash, org, error);
     if (!recovered) throw error;
     result = { success: true, data: recovered, hash: documentHash, recovered: true };
   }
@@ -88,12 +89,21 @@ async function submitSuratToFabric(surat, org = 'klinik') {
   return { documentHash, result };
 }
 
-function isFabricCommitConflict(error) {
+function isRecoverableFabricSubmitError(error) {
   const message = String(error?.message || '');
+  const details = String(error?.details || '');
+  const causeMessage = String(error?.cause?.message || '');
+  const combinedMessage = `${message} ${details} ${causeMessage}`;
+
   return (
     error?.code === 11 ||
-    message.includes('MVCC_READ_CONFLICT') ||
-    message.includes('status code 11')
+    error?.code === 4 ||
+    combinedMessage.includes('MVCC_READ_CONFLICT') ||
+    combinedMessage.includes('status code 11') ||
+    combinedMessage.includes('DEADLINE_EXCEEDED') ||
+    combinedMessage.includes('Deadline exceeded') ||
+    combinedMessage.includes('deadline exceeded') ||
+    combinedMessage.includes('submit timeout expired')
   );
 }
 
@@ -101,19 +111,19 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function recoverFabricSubmitConflict(suratId, documentHash, org, error) {
-  if (!isFabricCommitConflict(error)) return null;
+async function recoverFabricSubmitError(suratId, documentHash, org, error) {
+  if (!isRecoverableFabricSubmitError(error)) return null;
 
   let lastError = null;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) await sleep(200 * attempt);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (attempt > 0) await sleep(400 * attempt);
 
     try {
       const ledgerSurat = await fabricService.getSuratFromBlockchain(suratId, org);
       const ledgerHash = ledgerSurat?.hash || ledgerSurat?.documentHash;
       if (ledgerHash === documentHash) {
         console.warn(
-          `[web/surat-sakit] Fabric commit conflict recovered for ${suratId}; ledger already contains the same hash`
+          `[web/surat-sakit] Fabric submit recovered for ${suratId}; ledger already contains the same hash after: ${error.message}`
         );
         return ledgerSurat;
       }
@@ -125,7 +135,7 @@ async function recoverFabricSubmitConflict(suratId, documentHash, org, error) {
   }
 
   console.warn(
-    `[web/surat-sakit] Fabric commit conflict for ${suratId} could not be recovered: ${lastError?.message || error.message}`
+    `[web/surat-sakit] Fabric submit error for ${suratId} could not be recovered: ${lastError?.message || error.message}`
   );
   return null;
 }
@@ -178,7 +188,8 @@ async function getAll(req, res) {
               rm.tindakan,
               rm.dokter_id,
               d.nama AS nama_dokter,
-              v.name AS nama_verifikator
+              v.name AS nama_verifikator,
+              v.signature AS signature_verifikator
        FROM surat_sakit ss
        JOIN users u ON u.id = ss.user_id
        LEFT JOIN mahasiswa_profiles mp ON mp.user_id = ss.user_id

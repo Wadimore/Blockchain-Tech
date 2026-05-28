@@ -89,6 +89,10 @@ export const getReservasi = async () => {
   return await request('GET', '/reservasi');
 };
 
+export const getDokterReservasi = async () => {
+  return await request('GET', '/reservasi/dokter-list');
+};
+
 export const buatReservasi = async (data) => {
   return await request('POST', '/reservasi', data);
 };

@@ -32,6 +32,12 @@ coverage/
 
 # build / package
 *.tar.gz
+*.tar.gz.b64
+chaincode/chunk_*
+chaincode/cookies.txt
+chaincode/reassemble.sh
+chaincode/medical-src/
+chaincode/medical/META-INF/label.json
 
 # misc
 .DS_Store

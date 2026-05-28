@@ -13,11 +13,13 @@
 import { useEffect, useRef } from "react";
 import { io, Socket } from "socket.io-client";
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || "";
 
 let sharedSocket: Socket | null = null;
 
-function getSocket(): Socket {
+function getSocket(): Socket | null {
+  if (!SOCKET_URL) return null;
+
   console.log("[socket hook version] NO_AUTO_DISCONNECT_V2");
 
   if (!sharedSocket) {
@@ -68,6 +70,7 @@ export function useSocket(
 
   useEffect(() => {
     const socket = getSocket();
+    if (!socket) return;
 
     const wrapped: Array<[string, () => void]> = Object.keys(
       handlersRef.current

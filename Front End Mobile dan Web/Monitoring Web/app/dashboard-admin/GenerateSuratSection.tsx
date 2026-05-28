@@ -22,6 +22,7 @@ interface RekamMedisItem {
   user_id?: number;
   pasien_umum_id?: number;
   nama: string;
+  nama_pasien?: string;
   nim?: string;
   alamat?: string;
   fakultas?: string;
@@ -35,10 +36,18 @@ interface RekamMedisItem {
   dokter_id?: number;
   tipe: "mahasiswa" | "umum";
   surat_id?: string;
-  surat_status?: "pending" | "terverifikasi" | "ditolak";
+  surat_status?: "pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak";
+  tanggal_mulai?: string;
+  tanggal_selesai?: string;
   hash_blockchain?: string;
   verified_at?: string;
   nama_verifikator?: string;
+  signature_verifikator?: string;
+}
+
+interface PrintPayload {
+  rm: RekamMedisItem;
+  qrcode?: string;
 }
 
 // ── STYLES ────────────────────────────────────────────────────────────────────
@@ -56,7 +65,7 @@ const labelStyle: React.CSSProperties = {
 
 // ── STATUS BADGE ──────────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status?: string }) {
-  if (!status || status === "pending") {
+  if (!status || status === "pending" || status === "menunggu_approval_dokter") {
     return <span style={{ backgroundColor: "#fef3c7", color: "#b45309", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>Menunggu Verifikasi</span>;
   }
   if (status === "terverifikasi") {
@@ -65,10 +74,95 @@ function StatusBadge({ status }: { status?: string }) {
   return <span style={{ backgroundColor: "#fee2e2", color: "#b91c1c", borderRadius: 999, padding: "3px 12px", fontSize: 11, fontWeight: 600 }}>Ditolak</span>;
 }
 
-// ── CRYPTO ────────────────────────────────────────────────────────────────────
-async function sha256(message: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(message));
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+function escapeHtml(value?: string | null) {
+  if (!value) return "-";
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function escapeAttr(value?: string | null) {
+  return escapeHtml(value).replaceAll("`", "&#096;");
+}
+
+function formatTglLong(value?: string | null) {
+  if (!value) return "-";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function normalizeUploadUrl(filename?: string | null) {
+  if (!filename) return "";
+  if (filename.startsWith("http://") || filename.startsWith("https://") || filename.startsWith("data:")) return filename;
+  return `${API_URL.replace(/\/+$/, "")}/uploads/${filename.replace(/^\/+/, "")}`;
+}
+
+function suratDetailEndpoint(tipe: RekamMedisItem["tipe"], id: string) {
+  return tipe === "umum"
+    ? `${API_URL}/api/web/surat-sakit-umum/${id}`
+    : `${API_URL}/api/web/surat-sakit/${id}`;
+}
+
+function suratQrEndpoint(tipe: RekamMedisItem["tipe"], id: string) {
+  return tipe === "umum"
+    ? `${API_URL}/api/web/surat-sakit-umum/${id}/qrcode`
+    : `${API_URL}/api/web/surat-sakit/${id}/qrcode`;
+}
+
+async function fetchSuratPrintPayload(rm: RekamMedisItem, suratId = rm.surat_id || ""): Promise<PrintPayload> {
+  if (!suratId) throw new Error("ID surat tidak tersedia.");
+
+  const headers = { Authorization: `Bearer ${getToken()}` };
+  const [detailRes, qrRes] = await Promise.all([
+    fetch(suratDetailEndpoint(rm.tipe, suratId), { headers, cache: "no-store" }),
+    fetch(suratQrEndpoint(rm.tipe, suratId), { headers, cache: "no-store" }),
+  ]);
+
+  const detailData = await detailRes.json().catch(() => null);
+  const qrData = await qrRes.json().catch(() => null);
+
+  if (!detailRes.ok || !detailData?.success) {
+    throw new Error(detailData?.message || "Gagal mengambil detail surat.");
+  }
+  if (!qrRes.ok || !qrData?.success) {
+    throw new Error(qrData?.message || "Gagal membuat QR Code surat.");
+  }
+
+  const surat = detailData.data || {};
+  return {
+    rm: {
+      ...rm,
+      surat_id: surat.id || suratId,
+      nama: surat.nama_pasien || rm.nama,
+      alamat: surat.alamat || rm.alamat,
+      nim: surat.nim || rm.nim,
+      fakultas: surat.fakultas || rm.fakultas,
+      jurusan: surat.jurusan || rm.jurusan,
+      tanggal: surat.tanggal_periksa || rm.tanggal,
+      keluhan: surat.keluhan || rm.keluhan,
+      diagnosa: surat.diagnosa || rm.diagnosa,
+      tindakan: surat.tindakan || rm.tindakan,
+      catatan: surat.catatan || rm.catatan,
+      nama_dokter: surat.nama_dokter || rm.nama_dokter,
+      dokter_id: surat.dokter_id || rm.dokter_id,
+      surat_status: surat.status || rm.surat_status,
+      tanggal_mulai: surat.tanggal_mulai || rm.tanggal_mulai,
+      tanggal_selesai: surat.tanggal_selesai || rm.tanggal_selesai,
+      hash_blockchain: surat.hash_blockchain || rm.hash_blockchain,
+      verified_at: surat.verified_at || rm.verified_at,
+      nama_verifikator: surat.nama_verifikator || rm.nama_verifikator,
+      signature_verifikator: surat.signature_verifikator || rm.signature_verifikator,
+    },
+    qrcode: qrData.data?.qrcode,
+  };
 }
 
 // ── PRINT HTML ────────────────────────────────────────────────────────────────
@@ -76,13 +170,27 @@ function buildPrintHTML(
   rm: RekamMedisItem,
   suratId: string,
   hashBlockchain: string,
-  tanggalMulai: string,
-  tanggalSelesai: string,
+  tanggalMulai?: string,
+  tanggalSelesai?: string,
+  qrcode?: string,
 ): string {
   const nomorSKS = `SKS/${new Date().getFullYear()}/${suratId.slice(-6).toUpperCase()}`;
+  const mulai = tanggalMulai || rm.tanggal_mulai || rm.tanggal;
+  const selesai = tanggalSelesai || rm.tanggal_selesai || rm.tanggal;
+  const nama = escapeHtml(rm.nama);
+  const dokter = escapeHtml(rm.nama_dokter || "-");
+  const verifikator = escapeHtml(rm.nama_verifikator || rm.nama_dokter || "Dokter Pemeriksa");
+  const signatureUrl = normalizeUploadUrl(rm.signature_verifikator);
+  const signatureHtml = signatureUrl
+    ? `<img class="ttd-img" src="${escapeAttr(signatureUrl)}" alt="Tanda tangan dokter"/>`
+    : `<div class="ttd-spacer"></div>`;
+  const qrHtml = qrcode
+    ? `<div class="qr-box"><img src="${escapeAttr(qrcode)}" alt="QR Code verifikasi"/><div>Scan untuk verifikasi</div></div>`
+    : "";
+
   return `<!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"/>
-<title>SKS — ${rm.nama}</title>
+<title>SKS — ${nama}</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Times New Roman',Times,serif;font-size:12pt;color:#000;padding:2cm 2.5cm;line-height:1.6}
@@ -99,12 +207,17 @@ table.data .lbl{width:200px;font-weight:600}
 .section-title{font-size:11pt;font-weight:700;margin:14px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
 .bc-box{margin-top:10px;border:1.5px solid #0f766e;border-radius:6px;padding:12px 16px;background:#f0fdf4}
 .bc-title{font-size:10pt;font-weight:bold;color:#065f46;margin-bottom:8px}
+.bc-content{display:flex;gap:14px;align-items:flex-start}
 table.bc-table td{padding:2px 4px;font-size:9pt;vertical-align:top}
 table.bc-table .bc-lbl{width:180px;font-weight:600;color:#333}
 table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-break:break-all}
+.qr-box{width:96px;text-align:center;font-size:7.5pt;color:#065f46;font-weight:bold;line-height:1.2;flex:0 0 auto}
+.qr-box img{display:block;width:96px;height:96px;margin:0 auto 4px}
 .ttd-wrap{display:flex;justify-content:flex-end;margin-top:20px}
 .ttd{text-align:center;min-width:200px}
-.ttd .kota{font-size:11pt;margin-bottom:60px}
+.ttd .kota{font-size:11pt;margin-bottom:4px}
+.ttd-img{display:block;width:155px;height:64px;object-fit:contain;margin:0 auto}
+.ttd-spacer{height:64px}
 .ttd .nama{font-size:12pt;font-weight:bold;text-decoration:underline}
 .footer{border-top:1px solid #ccc;margin-top:24px;padding-top:8px;text-align:center;font-size:8pt;color:#999}
 @media print{@page{margin:0}body{padding:1.5cm 2cm}}
@@ -118,38 +231,42 @@ table.bc-table .mono{font-family:'Courier New',monospace;font-size:8pt;word-brea
 <div class="nomor">Nomor: ${nomorSKS}</div>
 <p style="margin-bottom:14px;font-size:11pt">Yang bertanda tangan di bawah ini menerangkan bahwa:</p>
 <table class="data">
-  <tr><td class="lbl">Nama Lengkap</td><td>:</td><td><strong>${rm.nama}</strong></td></tr>
-  ${rm.nim ? `<tr><td class="lbl">NIM</td><td>:</td><td>${rm.nim}</td></tr>` : ""}
-  ${rm.fakultas ? `<tr><td class="lbl">Fakultas / Jurusan</td><td>:</td><td>${rm.fakultas} / ${rm.jurusan}</td></tr>` : ""}
-  ${rm.alamat ? `<tr><td class="lbl">Alamat</td><td>:</td><td>${rm.alamat}</td></tr>` : ""}
-  <tr><td class="lbl">Tanggal Pemeriksaan</td><td>:</td><td>${new Date(rm.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</td></tr>
-  <tr><td class="lbl">Dokter Pemeriksa</td><td>:</td><td>${rm.nama_dokter || "-"}</td></tr>
+  <tr><td class="lbl">Nama Lengkap</td><td>:</td><td><strong>${nama}</strong></td></tr>
+  ${rm.nim ? `<tr><td class="lbl">NIM</td><td>:</td><td>${escapeHtml(rm.nim)}</td></tr>` : ""}
+  ${rm.fakultas ? `<tr><td class="lbl">Fakultas / Jurusan</td><td>:</td><td>${escapeHtml(rm.fakultas)} / ${escapeHtml(rm.jurusan || "-")}</td></tr>` : ""}
+  ${rm.alamat ? `<tr><td class="lbl">Alamat</td><td>:</td><td>${escapeHtml(rm.alamat)}</td></tr>` : ""}
+  <tr><td class="lbl">Tanggal Pemeriksaan</td><td>:</td><td>${formatTglLong(rm.tanggal)}</td></tr>
+  <tr><td class="lbl">Dokter Pemeriksa</td><td>:</td><td>${dokter}</td></tr>
 </table>
 <div class="section-title">Hasil Pemeriksaan</div>
 <table class="data">
-  <tr><td class="lbl">Keluhan</td><td>:</td><td>${rm.keluhan || "-"}</td></tr>
-  <tr><td class="lbl">Diagnosa</td><td>:</td><td>${rm.diagnosa || "-"}</td></tr>
-  <tr><td class="lbl">Tindakan</td><td>:</td><td>${rm.tindakan || "-"}</td></tr>
-  <tr><td class="lbl">Catatan</td><td>:</td><td>${rm.catatan || "-"}</td></tr>
-  <tr><td class="lbl">Istirahat Mulai</td><td>:</td><td>${new Date(tanggalMulai).toLocaleDateString("id-ID")}</td></tr>
-  <tr><td class="lbl">Istirahat Selesai</td><td>:</td><td>${new Date(tanggalSelesai).toLocaleDateString("id-ID")}</td></tr>
+  <tr><td class="lbl">Keluhan</td><td>:</td><td>${escapeHtml(rm.keluhan || "-")}</td></tr>
+  <tr><td class="lbl">Diagnosa</td><td>:</td><td>${escapeHtml(rm.diagnosa || "-")}</td></tr>
+  <tr><td class="lbl">Tindakan</td><td>:</td><td>${escapeHtml(rm.tindakan || "-")}</td></tr>
+  <tr><td class="lbl">Catatan</td><td>:</td><td>${escapeHtml(rm.catatan || "-")}</td></tr>
+  <tr><td class="lbl">Istirahat Mulai</td><td>:</td><td>${formatTglLong(mulai)}</td></tr>
+  <tr><td class="lbl">Istirahat Selesai</td><td>:</td><td>${formatTglLong(selesai)}</td></tr>
 </table>
 <div class="ttd-wrap">
   <div class="ttd">
-    <p class="kota">Semarang, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
-    <p class="nama">${rm.nama_verifikator || rm.nama_dokter || "Dokter Pemeriksa"}</p>
+    <p class="kota">Semarang, ${formatTglLong(rm.verified_at || new Date().toISOString())}</p>
+    ${signatureHtml}
+    <p class="nama">${verifikator}</p>
     <p style="font-size:10pt;color:#555">Dokter Pemeriksa</p>
   </div>
 </div>
 <div class="bc-box">
   <div class="bc-title">✅ TERVERIFIKASI — Hyperledger Fabric</div>
+  <div class="bc-content">
+  ${qrHtml}
   <table class="bc-table">
     <tr><td class="bc-lbl">Nomor SKS</td><td>:</td><td>${nomorSKS}</td></tr>
-    <tr><td class="bc-lbl">Document Hash (SHA-256)</td><td>:</td><td class="mono">${hashBlockchain}</td></tr>
+    <tr><td class="bc-lbl">Document Hash (SHA-256)</td><td>:</td><td class="mono">${escapeHtml(hashBlockchain)}</td></tr>
     <tr><td class="bc-lbl">Tipe Pasien</td><td>:</td><td>${rm.tipe === "mahasiswa" ? "Mahasiswa" : "Non Mahasiswa"}</td></tr>
-    <tr><td class="bc-lbl">Diverifikasi oleh</td><td>:</td><td>${rm.nama_verifikator || "-"}</td></tr>
+    <tr><td class="bc-lbl">Diverifikasi oleh</td><td>:</td><td>${escapeHtml(rm.nama_verifikator || "-")}</td></tr>
     <tr><td class="bc-lbl">Waktu Verifikasi</td><td>:</td><td>${rm.verified_at ? new Date(rm.verified_at).toLocaleString("id-ID") : "-"}</td></tr>
   </table>
+  </div>
 </div>
 <div class="footer">Dokumen diterbitkan oleh Klinik Universitas Diponegoro — DipoVerify • ${nomorSKS}</div>
 <script>window.onload=function(){window.print();}<\/script>
@@ -172,24 +289,22 @@ function ModalGenerateSKS({
   onDone: () => void;
 }) {
   type Step = "form" | "saving" | "waiting" | "done";
-  const [step,           setStep]           = useState<Step>("form");
-  const [tanggalMulai,   setTanggalMulai]   = useState("");
-  const [tanggalSelesai, setTanggalSelesai] = useState("");
+  const [step,           setStep]           = useState<Step>(rm.surat_id ? "waiting" : "form");
+  const [tanggalMulai,   setTanggalMulai]   = useState(rm.tanggal_mulai || "");
+  const [tanggalSelesai, setTanggalSelesai] = useState(rm.tanggal_selesai || "");
   const [keterangan,     setKeterangan]     = useState("");
-  const [suratId,        setSuratId]        = useState("");
-  const [hashBc,         setHashBc]         = useState("");
-  const [suratStatus,    setSuratStatus]    = useState<"pending" | "terverifikasi" | "ditolak">("pending");
+  const [suratId,        setSuratId]        = useState(rm.surat_id || "");
+  const [hashBc,         setHashBc]         = useState(rm.hash_blockchain || "");
+  const [suratStatus,    setSuratStatus]    = useState<"pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak">(rm.surat_status || "pending");
   const [error,          setError]          = useState("");
   const [checking,       setChecking]       = useState(false);
+  const [printPayload,   setPrintPayload]   = useState<PrintPayload | null>(null);
 
   // Tentukan endpoint berdasarkan tipe
   const endpoint      = rm.tipe === "umum" ? `${API_URL}/api/web/surat-sakit-umum` : `${API_URL}/api/web/surat-sakit`;
   const endpointById  = (id: string) => rm.tipe === "umum"
     ? `${API_URL}/api/web/surat-sakit-umum/${id}`
     : `${API_URL}/api/web/surat-sakit/${id}`;
-  const endpointVerif = (id: string) => rm.tipe === "umum"
-    ? `${API_URL}/api/web/surat-sakit-umum/${id}/verifikasi`
-    : `${API_URL}/api/web/surat-sakit/${id}/verifikasi`;
 
   // Step 1: Buat surat sakit
   const handleBuat = async () => {
@@ -234,28 +349,17 @@ function ModalGenerateSKS({
     finally { setChecking(false); }
   };
 
-  // Step 3: Generate hash
+  // Step 3: Ambil QR + data terbaru, lalu siapkan cetak PDF
   const handleGenerate = async () => {
     setStep("saving");
     try {
-      const content = JSON.stringify({
-        suratId, nama: rm.nama, diagnosa: rm.diagnosa,
-        keluhan: rm.keluhan, tanggalMulai, tanggalSelesai,
-        dokter: rm.nama_dokter, tanggal: rm.tanggal,
-      });
-      const hash = await sha256(content);
-      setHashBc(hash);
-
-      await fetch(endpointVerif(suratId), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify({ status: "terverifikasi", hash_blockchain: hash }),
-      });
-
+      const payload = await fetchSuratPrintPayload(rm, suratId);
+      setPrintPayload(payload);
+      setHashBc(payload.rm.hash_blockchain || "");
       setStep("done");
       onDone();
-    } catch {
-      setError("Gagal generate hash");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyiapkan PDF");
       setStep("waiting");
     }
   };
@@ -415,7 +519,17 @@ function ModalGenerateSKS({
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={onClose} style={{ padding: "9px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: "1px solid #d0d0d0", backgroundColor: "#fff", color: "#555" }}>Tutup</button>
-              <button onClick={() => openPrint(buildPrintHTML(rm, suratId, hashBc, tanggalMulai, tanggalSelesai))}
+              <button onClick={() => {
+                const payload = printPayload || { rm, qrcode: undefined };
+                openPrint(buildPrintHTML(
+                  payload.rm,
+                  payload.rm.surat_id || suratId,
+                  payload.rm.hash_blockchain || hashBc,
+                  payload.rm.tanggal_mulai || tanggalMulai,
+                  payload.rm.tanggal_selesai || tanggalSelesai,
+                  payload.qrcode
+                ));
+              }}
                 style={{ backgroundColor: TEAL, color: "#fff", border: "none", borderRadius: 8, padding: "9px 24px", fontWeight: 600, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
                 <FileDown size={15} /> Cetak PDF
               </button>
@@ -434,6 +548,7 @@ export default function GenerateSuratSection() {
   const [activeTab,      setActiveTab]      = useState<"mahasiswa" | "umum">("mahasiswa");
   const [search,         setSearch]         = useState("");
   const [selectedRm,     setSelectedRm]     = useState<RekamMedisItem | null>(null);
+  const [printingId,     setPrintingId]     = useState<string | null>(null);
 
   const fetchAll = async () => {
     setLoading(true);
@@ -452,39 +567,71 @@ export default function GenerateSuratSection() {
       ]);
 
       // Map surat mahasiswa (by rekam_medis_id)
-      const suratMapMhs: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string }> = {};
+      const suratMapMhs: Record<string, {
+        id: string;
+        status: string;
+        hash_blockchain?: string;
+        verified_at?: string;
+        nama_verifikator?: string;
+        signature_verifikator?: string;
+        tanggal_mulai?: string;
+        tanggal_selesai?: string;
+      }> = {};
       for (const s of (dataSurat.data ?? [])) {
         if (s.rekam_medis_id) suratMapMhs[s.rekam_medis_id] = {
           id: s.id, status: s.status, hash_blockchain: s.hash_blockchain,
           verified_at: s.verified_at, nama_verifikator: s.nama_verifikator,
+          signature_verifikator: s.signature_verifikator,
+          tanggal_mulai: s.tanggal_mulai, tanggal_selesai: s.tanggal_selesai,
         };
       }
 
       // Map surat umum (by rekam_medis_id)
-      const suratMapUmum: Record<string, { id: string; status: string; hash_blockchain?: string; verified_at?: string; nama_verifikator?: string }> = {};
+      const suratMapUmum: Record<string, {
+        id: string;
+        status: string;
+        hash_blockchain?: string;
+        verified_at?: string;
+        nama_verifikator?: string;
+        signature_verifikator?: string;
+        tanggal_mulai?: string;
+        tanggal_selesai?: string;
+      }> = {};
       for (const s of (dataSuratUmum.data ?? [])) {
         if (s.rekam_medis_id) suratMapUmum[s.rekam_medis_id] = {
           id: s.id, status: s.status, hash_blockchain: s.hash_blockchain,
           verified_at: s.verified_at, nama_verifikator: s.nama_verifikator,
+          signature_verifikator: s.signature_verifikator,
+          tanggal_mulai: s.tanggal_mulai, tanggal_selesai: s.tanggal_selesai,
         };
       }
 
       const mhsRows: RekamMedisItem[] = (dataMhs.data ?? []).map((r: RekamMedisItem) => ({
-        ...r, tipe: "mahasiswa" as const,
+        ...r,
+        nama: r.nama || r.nama_pasien || "-",
+        tipe: "mahasiswa" as const,
         surat_id:         suratMapMhs[r.id]?.id,
-        surat_status:     suratMapMhs[r.id]?.status as "pending" | "terverifikasi" | "ditolak" | undefined,
+        surat_status:     suratMapMhs[r.id]?.status as RekamMedisItem["surat_status"],
+        tanggal_mulai:    suratMapMhs[r.id]?.tanggal_mulai,
+        tanggal_selesai:  suratMapMhs[r.id]?.tanggal_selesai,
         hash_blockchain:  suratMapMhs[r.id]?.hash_blockchain,
         verified_at:      suratMapMhs[r.id]?.verified_at,
         nama_verifikator: suratMapMhs[r.id]?.nama_verifikator,
+        signature_verifikator: suratMapMhs[r.id]?.signature_verifikator,
       }));
 
       const umumRows: RekamMedisItem[] = (dataUmum.data ?? []).map((r: RekamMedisItem) => ({
-        ...r, tipe: "umum" as const,
+        ...r,
+        nama: r.nama || r.nama_pasien || "-",
+        tipe: "umum" as const,
         surat_id:         suratMapUmum[r.id]?.id,
-        surat_status:     suratMapUmum[r.id]?.status as "pending" | "terverifikasi" | "ditolak" | undefined,
+        surat_status:     suratMapUmum[r.id]?.status as RekamMedisItem["surat_status"],
+        tanggal_mulai:    suratMapUmum[r.id]?.tanggal_mulai,
+        tanggal_selesai:  suratMapUmum[r.id]?.tanggal_selesai,
         hash_blockchain:  suratMapUmum[r.id]?.hash_blockchain,
         verified_at:      suratMapUmum[r.id]?.verified_at,
         nama_verifikator: suratMapUmum[r.id]?.nama_verifikator,
+        signature_verifikator: suratMapUmum[r.id]?.signature_verifikator,
       }));
 
       setRekamMedisList([...mhsRows, ...umumRows]);
@@ -503,9 +650,35 @@ export default function GenerateSuratSection() {
     "surat_sakit:update": fetchAll,
   });
 
-  const filteredMhs  = rekamMedisList.filter((r) => r.tipe === "mahasiswa" && (r.nama.toLowerCase().includes(search.toLowerCase()) || (r.nim || "").includes(search)));
-  const filteredUmum = rekamMedisList.filter((r) => r.tipe === "umum" && r.nama.toLowerCase().includes(search.toLowerCase()));
+  const searchText = search.toLowerCase();
+  const filteredMhs  = rekamMedisList.filter((r) => r.tipe === "mahasiswa" && ((r.nama || "").toLowerCase().includes(searchText) || (r.nim || "").includes(search)));
+  const filteredUmum = rekamMedisList.filter((r) => r.tipe === "umum" && (r.nama || "").toLowerCase().includes(searchText));
   const activeList   = activeTab === "mahasiswa" ? filteredMhs : filteredUmum;
+
+  const handlePrintExisting = async (rm: RekamMedisItem) => {
+    if (!rm.surat_id) {
+      alert("ID surat tidak tersedia.");
+      return;
+    }
+
+    const key = `${rm.tipe}-${rm.surat_id}`;
+    setPrintingId(key);
+    try {
+      const payload = await fetchSuratPrintPayload(rm);
+      openPrint(buildPrintHTML(
+        payload.rm,
+        payload.rm.surat_id || rm.surat_id,
+        payload.rm.hash_blockchain || rm.hash_blockchain || "-",
+        payload.rm.tanggal_mulai,
+        payload.rm.tanggal_selesai,
+        payload.qrcode
+      ));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyiapkan PDF.");
+    } finally {
+      setPrintingId(null);
+    }
+  };
 
   return (
     <div>
@@ -588,14 +761,16 @@ export default function GenerateSuratSection() {
                   <td style={{ padding: "12px 16px" }}><StatusBadge status={rm.surat_status} /></td>
                   <td style={{ padding: "12px 16px" }}>
                     {rm.surat_status === "terverifikasi" ? (
-                      <button onClick={() => openPrint(buildPrintHTML(rm, rm.surat_id!, rm.hash_blockchain!, "", ""))}
+                      <button
+                        onClick={() => handlePrintExisting(rm)}
+                        disabled={printingId === `${rm.tipe}-${rm.surat_id}`}
                         style={{ display: "inline-flex", alignItems: "center", gap: 5, backgroundColor: "#d1fae5", color: "#065f46", border: "1px solid #bbf7d0", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                        <Eye size={13} /> Lihat PDF
+                        <Eye size={13} /> {printingId === `${rm.tipe}-${rm.surat_id}` ? "Menyiapkan..." : "Lihat PDF"}
                       </button>
                     ) : (
                       <button onClick={() => setSelectedRm(rm)}
                         style={{ display: "inline-flex", alignItems: "center", gap: 5, backgroundColor: TEAL, color: "#fff", border: "none", borderRadius: 6, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                        <FileDown size={13} /> {rm.surat_status === "pending" ? "Cek Status" : "Generate SKS"}
+                        <FileDown size={13} /> {rm.surat_status === "pending" || rm.surat_status === "menunggu_approval_dokter" ? "Cek Status" : "Generate SKS"}
                       </button>
                     )}
                   </td>
@@ -610,7 +785,7 @@ export default function GenerateSuratSection() {
         <ModalGenerateSKS
           rm={selectedRm}
           onClose={() => setSelectedRm(null)}
-          onDone={() => { setSelectedRm(null); fetchAll(); }}
+          onDone={fetchAll}
         />
       )}
     </div>

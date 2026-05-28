@@ -113,6 +113,8 @@ router.put('/web/user/profile/me', auth, webUser.updateProfile);
 router.put('/web/user/password/me', auth, webUser.updatePassword);
 router.post('/web/user/photo', auth, upload.single('photo'), webUser.uploadPhoto);
 router.delete('/web/user/photo', auth, webUser.deletePhoto);
+router.post('/web/user/signature', auth, upload.single('signature'), webUser.uploadSignature);
+router.delete('/web/user/signature', auth, webUser.deleteSignature);
 router.get('/web/user/:id', auth, webUser.getById);
 router.post('/web/user', auth, webUser.create);
 router.put('/web/user/:id', auth, webUser.update);
@@ -159,6 +161,7 @@ router.get('/surat-sakit/:id/history', auth, mobileSuratSakit.getBlockchainHisto
 router.get('/surat-sakit-umum/:id/verify', webSuratSakitUmum.verify);
 
 // Reservasi (mobile)
+router.get('/reservasi/dokter-list', auth, mobileReservasi.getDokterList);
 router.get('/reservasi', auth, mobileReservasi.getAll);
 router.get('/reservasi/:id', auth, mobileReservasi.getById);
 router.post('/reservasi', auth, mobileReservasi.create);

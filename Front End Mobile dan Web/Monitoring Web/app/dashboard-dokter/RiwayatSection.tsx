@@ -35,6 +35,7 @@ interface RekamMedisRow {
   pasien_umum_id?: number;
   dokter_id?: number;
   nama: string;
+  nama_pasien?: string;
   nama_dokter?: string;
   nim?: string;
   alamat?: string;
@@ -602,9 +603,10 @@ function RiwayatTable({
 
   const filtered = sorted.filter((r) => {
     const q = search.toLowerCase();
+    const nama = (r.nama || "").toLowerCase();
     return isMahasiswa
-      ? r.nama.toLowerCase().includes(q) || (r.nim || "").toLowerCase().includes(q)
-      : r.nama.toLowerCase().includes(q) || String(r.pasien_umum_id || "").includes(q);
+      ? nama.includes(q) || (r.nim || "").toLowerCase().includes(q)
+      : nama.includes(q) || String(r.pasien_umum_id || "").includes(q);
   });
 
   const bulanIni = data.filter((r) => {
@@ -805,11 +807,13 @@ export default function RiwayatSection({
 
       const mhsRows: RekamMedisRow[] = (dataMhs.data ?? []).map((r: RekamMedisRow) => ({
         ...r,
+        nama: r.nama || r.nama_pasien || "-",
         tipe: "Mahasiswa" as const,
       }));
 
       const umumRows: RekamMedisRow[] = (dataUmum.data ?? []).map((r: RekamMedisRow) => ({
         ...r,
+        nama: r.nama || r.nama_pasien || "-",
         tipe: "Non Mahasiswa" as const,
       }));
 

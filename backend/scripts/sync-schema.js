@@ -182,6 +182,7 @@ async function main() {
   await addColumnIfMissing('surat_sakit', 'blockchain_error', 'TEXT DEFAULT NULL');
   await addColumnIfMissing('surat_sakit', 'revoked_reason', 'TEXT DEFAULT NULL');
   await addColumnIfMissing('surat_sakit', 'revoked_at', 'TIMESTAMP NULL DEFAULT NULL');
+  await addColumnIfMissing('users', 'signature', 'VARCHAR(255) DEFAULT NULL AFTER photo');
 
   await db.query('ALTER TABLE otp_tokens MODIFY user_id INT(11) DEFAULT NULL');
   console.log('[OK] otp_tokens.user_id dibuat nullable untuk OTP email publik');

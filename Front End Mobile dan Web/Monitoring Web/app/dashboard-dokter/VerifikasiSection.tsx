@@ -28,7 +28,7 @@ export interface SuratSakitItem {
   tanggal_mulai: string;
   tanggal_selesai: string;
   keterangan?: string;
-  status: "pending" | "terverifikasi" | "ditolak";
+  status: "pending" | "menunggu_approval_dokter" | "terverifikasi" | "ditolak";
   hash_blockchain?: string;
   verified_at?: string;
   verified_by?: number;
@@ -82,12 +82,21 @@ function formatDateTime(value?: string) {
   return d.toLocaleString("id-ID");
 }
 
+function isWaitingDoctorApproval(status?: string) {
+  return status === "pending" || status === "menunggu_approval_dokter";
+}
+
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { bg: string; color: string; label: string }> = {
     pending: {
       bg: "#fef3c7",
       color: "#92400e",
       label: "Menunggu",
+    },
+    menunggu_approval_dokter: {
+      bg: "#e5e7eb",
+      color: "#374151",
+      label: "Menunggu Approval Dokter",
     },
     terverifikasi: {
       bg: "#d1fae5",
@@ -291,7 +300,7 @@ function ModalDetail({
           ))}
         </div>
 
-        {item.status === "pending" ? (
+        {isWaitingDoctorApproval(item.status) ? (
           <div style={{ display: "flex", gap: 10 }}>
             <button
               onClick={onApprove}
@@ -383,26 +392,23 @@ function VerifikasiTable({
 
   const filtered = data.filter((s) => {
     const q = search.toLowerCase();
+    const namaPasien = (s.nama_pasien || "").toLowerCase();
     const matchSearch = isMahasiswa
-      ? s.nama_pasien.toLowerCase().includes(q) ||
+      ? namaPasien.includes(q) ||
         (s.nim || "").toLowerCase().includes(q)
-      : s.nama_pasien.toLowerCase().includes(q) ||
+      : namaPasien.includes(q) ||
         (s.email || "").toLowerCase().includes(q);
 
-    const statusMap: Record<string, string> = {
-      Semua: "all",
-      Menunggu: "pending",
-      Terverifikasi: "terverifikasi",
-      Ditolak: "ditolak",
-    };
+    const matchesStatus =
+      filterStatus === "Semua" ||
+      (filterStatus === "Menunggu" && isWaitingDoctorApproval(s.status)) ||
+      (filterStatus === "Terverifikasi" && s.status === "terverifikasi") ||
+      (filterStatus === "Ditolak" && s.status === "ditolak");
 
-    return (
-      matchSearch &&
-      (filterStatus === "Semua" || s.status === statusMap[filterStatus])
-    );
+    return matchSearch && matchesStatus;
   });
 
-  const totalMenunggu = data.filter((s) => s.status === "pending").length;
+  const totalMenunggu = data.filter((s) => isWaitingDoctorApproval(s.status)).length;
   const totalTerverifikasi = data.filter((s) => s.status === "terverifikasi").length;
   const totalDitolak = data.filter((s) => s.status === "ditolak").length;
 
@@ -794,7 +800,7 @@ function VerifikasiTable({
                             )}
                           </button>
 
-                          {s.status === "pending" && (
+                          {isWaitingDoctorApproval(s.status) && (
                             <>
                               <button
                                 disabled={currentProcessing}
@@ -952,7 +958,10 @@ export default function VerifikasiSection({
 
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        alert(data?.message || "Gagal memproses surat sakit.");
+        const message = data?.message || "Gagal memproses surat sakit.";
+        const detail = data?.detail ? `\n\nDetail: ${data.detail}` : "";
+        console.error("update status surat sakit failed:", data);
+        alert(`${message}${detail}`);
         return;
       }
 
@@ -976,7 +985,7 @@ export default function VerifikasiSection({
     [list]
   );
 
-  const totalPending = list.filter((s) => s.status === "pending").length;
+  const totalPending = list.filter((s) => isWaitingDoctorApproval(s.status)).length;
 
   return (
     <div>

@@ -105,6 +105,21 @@ describe('[FUNGSIONAL] Koneksi API Backend', () => {
     );
   });
 
+  it('TC-F-API-06B: getDokterReservasi() mengirim GET ke /reservasi/dokter-list', async () => {
+    await AsyncStorage.setItem('token', 'test.token');
+    global.fetch.mockResolvedValueOnce({
+      json: () => Promise.resolve({ success: true, data: [] }),
+    });
+
+    const { getDokterReservasi } = require('../../services/api');
+    await getDokterReservasi();
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/reservasi/dokter-list'),
+      expect.objectContaining({ method: 'GET' })
+    );
+  });
+
   // ─── TC-F-API-07 ────────────────────────────────────────────────────────────
   it('TC-F-API-07: buatReservasi() mengirim POST ke /reservasi dengan body data', async () => {
     await AsyncStorage.setItem('token', 'test.token');

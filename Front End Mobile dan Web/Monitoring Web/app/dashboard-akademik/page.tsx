@@ -37,6 +37,8 @@ type MahasiswaCountRow = {
 type SuratSakitRow = {
   id: string;
   status?: string;
+  dokter_id?: number | string | null;
+  nama_dokter?: string | null;
   created_at?: string;
   updated_at?: string;
   verified_at?: string;
@@ -49,6 +51,10 @@ function isSameDay(dateA: Date, dateB: Date) {
     dateA.getMonth() === dateB.getMonth() &&
     dateA.getFullYear() === dateB.getFullYear()
   );
+}
+
+function hasDokterRelation(item: SuratSakitRow) {
+  return Boolean(item.dokter_id || item.nama_dokter);
 }
 
 export default function DashboardAkademikPage() {
@@ -150,7 +156,7 @@ export default function DashboardAkademikPage() {
         const suratUmum = Array.isArray(suratUmumData?.data) ? suratUmumData.data : [];
 
         const verifiedOnly = [...suratMhs, ...suratUmum].filter(
-          (item: SuratSakitRow) => item.status === "terverifikasi"
+          (item: SuratSakitRow) => item.status === "terverifikasi" && hasDokterRelation(item)
         );
 
         setSuratList(verifiedOnly);

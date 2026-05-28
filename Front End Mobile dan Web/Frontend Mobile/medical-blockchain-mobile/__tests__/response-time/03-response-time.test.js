@@ -20,6 +20,7 @@ jest.mock('../../services/api', () => ({
   getRekamMedis: jest.fn(),
   getSuratSakit: jest.fn(),
   getReservasi: jest.fn(),
+  getDokterReservasi: jest.fn(),
   buatReservasi: jest.fn(),
   requestOTP: jest.fn(),
   verifyOTP: jest.fn(),
@@ -243,7 +244,11 @@ describe('[NON-FUNGSIONAL] Response Time', () => {
   });
 
   it('TC-NF-RT-06: Waktu Submit Reservasi <= 1500 ms', async () => {
-    const { buatReservasi } = require('../../services/api');
+    const { buatReservasi, getDokterReservasi } = require('../../services/api');
+    getDokterReservasi.mockImplementationOnce(() => delayedValue({
+      success: true,
+      data: [{ id: 1, name: 'dr. Siti Aminah', spesialis: 'Umum' }],
+    }));
     buatReservasi.mockImplementationOnce(() => delayedValue({
       success: true,
       data: { nomor_antrian: 'A-001' },
@@ -252,6 +257,10 @@ describe('[NON-FUNGSIONAL] Response Time', () => {
     const ReservasiScreen = require('../../screens/ReservasiScreen').default;
     const selectedDate = firstSelectableReservationDate();
     const { getByText, getAllByText, getByPlaceholderText } = render(<ReservasiScreen />);
+
+    await waitFor(() => {
+      expect(getByText('dr. Siti Aminah')).toBeTruthy();
+    });
 
     fireEvent.press(getByText(selectedDate));
     fireEvent.press(getByText('08:00 - 09:00'));

@@ -127,8 +127,9 @@ async function seedCleanDemo() {
       ('Admin Klinik', 'admin', 'admin@dipoverify.id', 'admin', ?, 1),
       ('Salman Arya Sandytia', 'akademik', 'akademik@dipoverify.id', 'akademik', ?, 1),
       ('Dr. Budi Santoso', 'budiman', 'dokter@dipoverify.id', 'dokter', ?, 1),
-      ('Syafiq Naufal Mussyafa', 'syafiq', 'syafiq@students.undip.ac.id', 'mahasiswa', ?, 1)`,
-    [password, password, password, password]
+      ('Syafiq Naufal Mussyafa', 'syafiq', 'syafiq@students.undip.ac.id', 'mahasiswa', ?, 1),
+      ('Dr. Mujiono Sucipto', 'mujiono', 'mujiono@dipoverify.id', 'dokter', ?, 1)`,
+    [password, password, password, password, password]
   );
 
   const [[mahasiswaUser]] = await db.query(
@@ -136,6 +137,9 @@ async function seedCleanDemo() {
   );
   const [[dokterUser]] = await db.query(
     `SELECT id FROM users WHERE username = 'budiman' LIMIT 1`
+  );
+  const [[dokterMujionoUser]] = await db.query(
+    `SELECT id FROM users WHERE username = 'mujiono' LIMIT 1`
   );
 
   await db.query(
@@ -147,10 +151,14 @@ async function seedCleanDemo() {
 
   await db.query(
     `INSERT INTO dokter (id, nama, spesialis, telepon)
-     VALUES (?, 'Dr. Budi Santoso', 'Umum', '08123456789')`,
-    [dokterUser.id]
+     VALUES
+       (?, 'Dr. Budi Santoso', 'Umum', '08123456789'),
+       (?, 'Dr. Mujiono Sucipto', 'Umum', NULL)`,
+    [dokterUser.id, dokterMujionoUser.id]
   );
-  await db.query(`ALTER TABLE dokter AUTO_INCREMENT = ${Number(dokterUser.id) + 1}`);
+  await db.query(
+    `ALTER TABLE dokter AUTO_INCREMENT = ${Math.max(Number(dokterUser.id), Number(dokterMujionoUser.id)) + 1}`
+  );
   const dokterId = dokterUser.id;
 
   await db.query(
@@ -163,7 +171,7 @@ async function seedCleanDemo() {
     `INSERT INTO reservasi
        (id, user_id, tipe, tanggal, jam, keluhan, dokter_id, status)
      VALUES
-       (?, ?, 'Pasien Lama', ?, '09:00:00', 'Demam dan pusing sejak 2 hari', ?, 'aktif'),
+       (?, ?, 'Pasien Lama', ?, '09:00:00', 'Demam dan pusing sejak 2 hari', ?, 'disetujui'),
        (?, ?, 'Pasien Lama', ?, '10:00:00', 'Batuk pilek', ?, 'disetujui')`,
     [
       crypto.randomUUID(),
@@ -225,6 +233,7 @@ Credentials demo:
   Admin     : admin / Demo1234!
   Akademik  : akademik / Demo1234!
   Dokter    : budiman / Demo1234!
+  Dokter 2  : mujiono / Demo1234!
   Mahasiswa : 21120122140107 / Demo1234!
 `);
 }

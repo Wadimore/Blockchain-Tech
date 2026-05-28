@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(255) NOT NULL,
   phone VARCHAR(20) DEFAULT NULL,
   photo VARCHAR(255) DEFAULT NULL,
+  signature VARCHAR(255) DEFAULT NULL,
   password VARCHAR(255) NOT NULL,
   role ENUM('admin','akademik','mahasiswa','dokter') NOT NULL DEFAULT 'mahasiswa',
   is_verified TINYINT(1) DEFAULT 0,
